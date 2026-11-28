@@ -293,8 +293,70 @@ fun LibraryScreen(
                             text = "Создать плейлист",
                             icon = Icons.Rounded.Add,
                             onClick = { createPlDialog = true },
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
                         )
+                        if (tracks.isNotEmpty()) {
+                            val stats by AudioEngine.stats.collectAsState()
+                            val favList = remember(tracks, favTracks) { tracks.filter { it.uri in favTracks } }
+                            val noteList = remember(tracks, notes) { tracks.filter { !notes[it.uri].isNullOrBlank() } }
+                            val sdList = remember(tracks) { tracks.filter { it.onSdCard } }
+                            val topList = remember(tracks, stats) {
+                                val map = tracks.associateBy { it.id }
+                                stats.filter { !it.isRadio }.mapNotNull { map[it.id] }.take(30)
+                            }
+                            Text(
+                                "УМНЫЕ МИКСЫ В 1 ТАП",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = c.textDim,
+                                modifier = Modifier.padding(bottom = 6.dp),
+                            )
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                FlatChip(
+                                    text = "Микс 25",
+                                    selected = false,
+                                    onClick = {
+                                        val mix = tracks.shuffled().take(25)
+                                        if (mix.isNotEmpty()) vm.play(mix, mix.first())
+                                    },
+                                    icon = Icons.Rounded.Shuffle,
+                                )
+                                if (favList.isNotEmpty()) {
+                                    FlatChip(
+                                        text = "Любимые (${favList.size})",
+                                        selected = false,
+                                        onClick = { vm.play(favList, favList.first()) },
+                                        icon = Icons.Rounded.Favorite,
+                                    )
+                                }
+                                if (topList.isNotEmpty()) {
+                                    FlatChip(
+                                        text = "Топ хитов (${topList.size})",
+                                        selected = false,
+                                        onClick = { vm.play(topList, topList.first()) },
+                                        icon = Icons.Rounded.PlayArrow,
+                                    )
+                                }
+                                if (noteList.isNotEmpty()) {
+                                    FlatChip(
+                                        text = "С заметками (${noteList.size})",
+                                        selected = false,
+                                        onClick = { vm.play(noteList, noteList.first()) },
+                                        icon = Icons.Rounded.Description,
+                                    )
+                                }
+                                if (sdList.isNotEmpty()) {
+                                    FlatChip(
+                                        text = "SD-карта (${sdList.size})",
+                                        selected = false,
+                                        onClick = { vm.play(sdList, sdList.first()) },
+                                        icon = Icons.Rounded.SdCard,
+                                    )
+                                }
+                            }
+                        }
                     }
                     if (playlists.isEmpty()) {
                         item {

@@ -345,12 +345,20 @@ fun SettingsScreen(
                 item {
                     SectionHeader("Медиатека")
                     FlatCard(Modifier.fillMaxWidth(), padding = PaddingValues(0.dp)) {
-                        SettingRow(
-                            icon = Icons.Rounded.DeleteSweep,
-                            title = "Очистить список музыки",
-                            sub = if (tracks.isEmpty()) "Список уже пуст" else "Убрать все ${tracks.size} треков из плеера (файлы не удаляются)",
-                            danger = tracks.isNotEmpty(),
-                        ) { if (tracks.isNotEmpty()) confirmClear = true }
+                        Column {
+                            SettingRow(
+                                icon = Icons.Rounded.Check,
+                                title = "Проверить пропавшие файлы",
+                                sub = "Убрать битые ссылки, если файлы были удалены с телефона или SD-карты",
+                            ) { vm.cleanMissingTracks() }
+                            HorizontalDivider(color = c.border)
+                            SettingRow(
+                                icon = Icons.Rounded.DeleteSweep,
+                                title = "Очистить список музыки",
+                                sub = if (tracks.isEmpty()) "Список уже пуст" else "Убрать все ${tracks.size} треков из плеера (файлы не удаляются)",
+                                danger = tracks.isNotEmpty(),
+                            ) { if (tracks.isNotEmpty()) confirmClear = true }
+                        }
                     }
                 }
                 item {

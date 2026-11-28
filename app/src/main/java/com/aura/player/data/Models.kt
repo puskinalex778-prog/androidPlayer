@@ -165,6 +165,7 @@ enum class PlayerDockAction(val title: String) {
     VISUALIZER("Визуал"),
     BOOKMARK("Закладки"),
     NOTE("Заметка"),
+    AMBIENCE("Атмосфера"),
     CAR_MODE("Авто"),
     INFO("Инфо");
 

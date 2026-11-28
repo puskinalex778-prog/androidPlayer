@@ -107,7 +107,15 @@ data class SoundState(
     val deviceEqAuto: Boolean = true,
     val deviceEqManualId: String = "",
     val activeDeviceProfile: DeviceEqProfile? = null,
-)
+    val nightMode: Boolean = false,
+    val ambRain: Float = 0f,
+    val ambFire: Float = 0f,
+    val ambWaves: Float = 0f,
+    val ambVinyl: Float = 0f,
+    val ambBrown: Float = 0f,
+) {
+    val anyAmbience: Boolean get() = ambRain > 0.01f || ambFire > 0.01f || ambWaves > 0.01f || ambVinyl > 0.01f || ambBrown > 0.01f
+}
 
 data class OutputState(
     val mode: OutputMode = OutputMode.AUTO,
@@ -154,6 +162,7 @@ object AudioEngine {
     val sleepAt = MutableStateFlow(0L)
     val sleepAfterTrack = MutableStateFlow(false)
     val stats = MutableStateFlow<List<TrackStat>>(emptyList())
+    val liveBpm = MutableStateFlow(0)
 
     private var queueTracks: List<Track> = emptyList()
     private var currentStation: Station? = null
@@ -261,25 +270,24 @@ object AudioEngine {
         return (baseSink + btLatency + st.vizSyncOffsetMs).coerceIn(0, 620)
     }
 
-    /** Освобождает файл перед физическим удалением с устройства. */
+    /** Освобождает файл перед физическим удалением с устройства (и корректно удаляет его из очереди ExoPlayer). */
     fun stopIfPlaying(uri: String) {
         if (!::player.isInitialized) return
+        val idxInQueue = queueTracks.indexOfFirst { it.uri == uri }
         val cur = now.value.track
-        if (cur?.uri == uri) {
-            if (player.hasNextMediaItem()) {
-                player.seekToNextMediaItem()
-            } else {
+        if (idxInQueue >= 0) {
+            queueTracks = queueTracks.filterNot { it.uri == uri }
+            if (queueTracks.isEmpty()) {
                 player.stop()
                 player.clearMediaItems()
                 fx.clearRing()
-            }
-        }
-        val idxInQueue = queueTracks.indexOfFirst { it.uri == uri }
-        if (idxInQueue >= 0) {
-            queueTracks = queueTracks.filterNot { it.uri == uri }
-            if (idxInQueue < player.mediaItemCount && cur?.uri != uri) {
+            } else if (idxInQueue < player.mediaItemCount) {
                 runCatching { player.removeMediaItem(idxInQueue) }
             }
+        } else if (cur?.uri == uri) {
+            player.stop()
+            player.clearMediaItems()
+            fx.clearRing()
         }
         refresh()
     }
@@ -306,6 +314,12 @@ object AudioEngine {
         currentStream = null
         abLoop.value = AbLoop()
         queueTracks = list
+        // Сбрасываем возможный лимит битрейта, оставшийся после онлайн-радио «Эконом»
+        runCatching {
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                .setMaxAudioBitrate(Int.MAX_VALUE)
+                .build()
+        }
         player.volume = 1f
         player.setMediaItems(list.map { itemOf(it) }, index.coerceIn(0, list.lastIndex), startPos)
         player.prepare()
@@ -642,6 +656,7 @@ object AudioEngine {
         }
         if (changed) {
             abLoop.value = AbLoop()
+            liveBpm.value = 0
             applyPlayback()
             if (!isRadio) loadArt(track?.uri)
         }
@@ -705,6 +720,19 @@ object AudioEngine {
     fun setBalance(v: Float) { sound.update { it.copy(balance = v) }; prefs.balance = v; fx.balance = v }
     fun setMono(v: Boolean) { sound.update { it.copy(mono = v) }; prefs.mono = v; fx.mono = v }
     fun setNormalize(v: Boolean) { sound.update { it.copy(normalize = v) }; prefs.normalize = v; fx.normalize = v }
+    fun setNightMode(v: Boolean) { sound.update { it.copy(nightMode = v) }; prefs.nightMode = v; fx.nightMode = v }
+
+    fun setAmbRain(v: Float) { val c = v.coerceIn(0f, 1f); sound.update { it.copy(ambRain = c) }; prefs.ambRain = c; fx.ambRain = c }
+    fun setAmbFire(v: Float) { val c = v.coerceIn(0f, 1f); sound.update { it.copy(ambFire = c) }; prefs.ambFire = c; fx.ambFire = c }
+    fun setAmbWaves(v: Float) { val c = v.coerceIn(0f, 1f); sound.update { it.copy(ambWaves = c) }; prefs.ambWaves = c; fx.ambWaves = c }
+    fun setAmbVinyl(v: Float) { val c = v.coerceIn(0f, 1f); sound.update { it.copy(ambVinyl = c) }; prefs.ambVinyl = c; fx.ambVinyl = c }
+    fun setAmbBrown(v: Float) { val c = v.coerceIn(0f, 1f); sound.update { it.copy(ambBrown = c) }; prefs.ambBrown = c; fx.ambBrown = c }
+
+    fun applyAmbiencePreset(rain: Float, fire: Float, waves: Float, vinyl: Float, brown: Float) {
+        setAmbRain(rain); setAmbFire(fire); setAmbWaves(waves); setAmbVinyl(vinyl); setAmbBrown(brown)
+    }
+
+    fun clearAmbience() = applyAmbiencePreset(0f, 0f, 0f, 0f, 0f)
     fun setSmoothFade(v: Boolean) { sound.update { it.copy(smoothFade = v) }; prefs.smoothFade = v }
     fun setAutoCrossfade(v: Boolean) {
         sound.update { it.copy(autoCrossfade = v) }
@@ -850,11 +878,23 @@ object AudioEngine {
             deviceEqEnabled = prefs.deviceEqEnabled,
             deviceEqAuto = prefs.deviceEqAuto,
             deviceEqManualId = prefs.deviceEqManualId,
+            nightMode = prefs.nightMode,
+            ambRain = prefs.ambRain.coerceIn(0f, 1f),
+            ambFire = prefs.ambFire.coerceIn(0f, 1f),
+            ambWaves = prefs.ambWaves.coerceIn(0f, 1f),
+            ambVinyl = prefs.ambVinyl.coerceIn(0f, 1f),
+            ambBrown = prefs.ambBrown.coerceIn(0f, 1f),
         )
         fx.width = prefs.width
         fx.balance = prefs.balance
         fx.mono = prefs.mono
         fx.normalize = prefs.normalize
+        fx.nightMode = prefs.nightMode
+        fx.ambRain = prefs.ambRain.coerceIn(0f, 1f)
+        fx.ambFire = prefs.ambFire.coerceIn(0f, 1f)
+        fx.ambWaves = prefs.ambWaves.coerceIn(0f, 1f)
+        fx.ambVinyl = prefs.ambVinyl.coerceIn(0f, 1f)
+        fx.ambBrown = prefs.ambBrown.coerceIn(0f, 1f)
         fx.limiterEnabled = prefs.limiterEnabled
         applyQualityToFx()
         applyOffloadPreferences()

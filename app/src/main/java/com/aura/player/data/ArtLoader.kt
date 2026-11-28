@@ -22,6 +22,10 @@ object ArtLoader {
 
     fun cached(uri: String, size: Int): Bitmap? = cache.get("$uri@$size")
 
+    fun clearMisses() {
+        misses.clear()
+    }
+
     fun load(context: Context, uri: String, size: Int = 512): Bitmap? {
         val key = "$uri@$size"
         cache.get(key)?.let { return it }
@@ -89,11 +93,13 @@ object ArtLoader {
             val score = hsv[1] * hsv[2]
             if (score > best) { best = score; bestColor = c }
         }
-        return bestColor?.let {
+        val result = bestColor?.let {
             Color.colorToHSV(it, hsv)
             hsv[1] = hsv[1].coerceIn(0.55f, 0.9f)
             hsv[2] = hsv[2].coerceIn(0.75f, 1f)
             Color.HSVToColor(hsv)
         }
+        if (small !== bmp) small.recycle()
+        return result
     }
 }

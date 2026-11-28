@@ -47,6 +47,12 @@ class FxProcessor : BaseAudioProcessor() {
     @Volatile var balance = 0f        // -1 (Л) .. 0 .. +1 (П)
     @Volatile var mono = false
     @Volatile var normalize = false
+    @Volatile var nightMode = false
+    @Volatile var ambRain = 0f
+    @Volatile var ambFire = 0f
+    @Volatile var ambWaves = 0f
+    @Volatile var ambVinyl = 0f
+    @Volatile var ambBrown = 0f
     @Volatile private var preampDb = 0f
     @Volatile private var version = 1
     private var applied = 0
@@ -115,8 +121,24 @@ class FxProcessor : BaseAudioProcessor() {
     // 0,1 = HP 230 Гц (вокал); 2,3 = LP 3700 Гц (вокал/воздух); 4,5 = LP 175 Гц (бас)
     private val stemCoef = DoubleArray(6 * 5)
     private val stemZ = DoubleArray(6 * 2 * 2)
+    private var lastStemMode: StemMode = StemMode.OFF
     private var stemMidEnv = 0.05f
     private var stemSideEnv = 0.05f
+    private var nightEnv = 0.16f
+
+    // Состояние 5-канального процедурного DSP-микшера атмосферы (Дождь, Камин, Прибой, Винил, Коричневый шум)
+    private var rainLpL = 0f
+    private var rainLpR = 0f
+    private var rainHpL = 0f
+    private var rainHpR = 0f
+    private var fireBassLp = 0f
+    private var fireCrack = 0f
+    private var waveLfoPhase = 0.0
+    private var waveLpL = 0f
+    private var waveLpR = 0f
+    private var vinylPop = 0f
+    private var brownL = 0f
+    private var brownR = 0f
 
     private var delay: Array<FloatArray> = emptyArray()
     private var delayLen = 0
@@ -311,12 +333,23 @@ class FxProcessor : BaseAudioProcessor() {
         val bal = balance
         val isMono = mono
         val isNorm = normalize
+        val isNight = nightMode
+        val aRain = ambRain
+        val aFire = ambFire
+        val aWaves = ambWaves
+        val aVinyl = ambVinyl
+        val aBrown = ambBrown
+        val hasAmbience = aRain > 0.01f || aFire > 0.01f || aWaves > 0.01f || aVinyl > 0.01f || aBrown > 0.01f
         val stereo = ch == 2
         val dither = hiResDither && !outFl && !directBypass
         val bypass = directBypass || (
             !dither && m == Mode.NONE && stem == StemMode.OFF && filters.isEmpty() && abs(g - 1f) < 0.001f &&
-                (!stereo || (abs(w - 1f) < 0.01f && abs(bal) < 0.01f && !isMono)) && !isNorm
+                (!stereo || (abs(w - 1f) < 0.01f && abs(bal) < 0.01f && !isMono)) && !isNorm && !isNight && !hasAmbience
             )
+        if (stem != lastStemMode) {
+            stemZ.fill(0.0)
+            lastStemMode = stem
+        }
         val ready = delay.size == ch && delayLen > 0
 
         if (bypass || !ready) {
@@ -352,7 +385,13 @@ class FxProcessor : BaseAudioProcessor() {
         val balL = if (bal > 0f) 1f - bal else 1f
         val balR = if (bal < 0f) 1f + bal else 1f
         val normAlpha = 1f / (sr * 0.45f)
+        val nightAtk = 1f / (sr * 0.012f)
+        val nightRel = 1f / (sr * 0.22f)
         val stemEnvAlpha = 1f / (sr * 0.018f)
+        val waveLfoInc = 2.0 * PI / (sr * 8.5)
+        val aRainLp = coefLp(2400f)
+        val aRainHp = coefLp(220f)
+        val aFireLp = coefLp(150f)
 
         for (fIdx in 0 until frames) {
             if (inFl) {
@@ -520,21 +559,82 @@ class FxProcessor : BaseAudioProcessor() {
                 }
             }
 
-            // ---- 4. мягкая автонормализация громкости (AIMP Auto-Level) ----
+            // ---- 4. автонормализация громкости (AIMP Auto-Level) + Ночной режим (компрессор) ----
             var normGain = 1f
-            if (isNorm) {
+            if (isNorm || isNight) {
                 var energy = 0f
                 for (c in 0 until ch) energy += abs(frame[c])
                 energy /= ch
-                rmsEnv += normAlpha * (energy - rmsEnv)
-                normGain = (0.22f / rmsEnv.coerceAtLeast(0.03f)).coerceIn(0.65f, 2.2f)
+                if (isNorm) {
+                    rmsEnv += normAlpha * (energy - rmsEnv)
+                    normGain *= (0.22f / rmsEnv.coerceAtLeast(0.03f)).coerceIn(0.65f, 2.2f)
+                }
+                if (isNight) {
+                    val alpha = if (energy > nightEnv) nightAtk else nightRel
+                    nightEnv += alpha * (energy - nightEnv)
+                    // Мягкое сжатие динамического диапазона: тихое — слышнее, резкие всплески — мягче
+                    val target = (0.16f / nightEnv.coerceAtLeast(0.025f)).pow(0.55f).coerceIn(0.58f, 1.85f)
+                    normGain *= target
+                }
+            }
+
+            // ---- 5. 5-канальный процедурный DSP-микшер атмосферы (поверх музыки) ----
+            var ambL = 0f
+            var ambR = 0f
+            if (hasAmbience) {
+                if (aRain > 0.01f) {
+                    val nL = noise(); val nR = noise()
+                    rainLpL += aRainLp * (nL - rainLpL)
+                    rainLpR += aRainLp * (nR - rainLpR)
+                    rainHpL += aRainHp * (rainLpL - rainHpL)
+                    rainHpR += aRainHp * (rainLpR - rainHpR)
+                    val drop = if (abs(nL) > 0.996f) nL * 0.35f else 0f
+                    ambL += ((rainLpL - rainHpL) * 0.24f + drop) * aRain
+                    ambR += ((rainLpR - rainHpR) * 0.24f - drop * 0.5f) * aRain
+                }
+                if (aFire > 0.01f) {
+                    val n1 = noise()
+                    fireBassLp += aFireLp * (n1 - fireBassLp)
+                    if (abs(n1) > 0.9985f) fireCrack = 0.65f
+                    fireCrack *= 0.992f
+                    val crackSig = fireCrack * noise() * 0.55f
+                    val fireVal = (fireBassLp * 0.42f + crackSig) * aFire
+                    ambL += fireVal
+                    ambR += (fireBassLp * 0.42f + crackSig * 0.7f) * aFire
+                }
+                if (aWaves > 0.01f) {
+                    waveLfoPhase += waveLfoInc
+                    if (waveLfoPhase > 2 * PI) waveLfoPhase -= 2 * PI
+                    val swell = (0.5f + 0.5f * sin(waveLfoPhase).toFloat()).pow(1.6f)
+                    val cut = 0.025f + swell * 0.14f
+                    waveLpL += cut * (noise() - waveLpL)
+                    waveLpR += cut * (noise() - waveLpR)
+                    val gainW = (0.08f + swell * 0.28f) * aWaves
+                    ambL += waveLpL * gainW
+                    ambR += waveLpR * gainW
+                }
+                if (aVinyl > 0.01f) {
+                    val nv = noise()
+                    if (abs(nv) > 0.9988f) vinylPop = 0.45f
+                    vinylPop *= 0.96f
+                    val hiss = nv * 0.014f
+                    ambL += (hiss + vinylPop * nv * 0.32f) * aVinyl
+                    ambR += (hiss + vinylPop * nv * 0.24f) * aVinyl
+                }
+                if (aBrown > 0.01f) {
+                    brownL = (brownL + noise() * 0.032f) * 0.9965f
+                    brownR = (brownR + noise() * 0.032f) * 0.9965f
+                    ambL += brownL * 0.45f * aBrown
+                    ambR += brownR * 0.45f * aBrown
+                }
             }
 
             var monoSum = 0f
             val totalGain = g * normGain
             val useLimiter = limiterEnabled
             for (c in 0 until ch) {
-                val rawOut = frame[c] * totalGain
+                val ambAdd = if (c == 0) ambL else if (c == 1) ambR else (ambL + ambR) * 0.5f
+                val rawOut = frame[c] * totalGain + ambAdd
                 val v = if (useLimiter) softClip(rawOut) else rawOut.coerceIn(-1f, 1f)
                 monoSum += v
                 if (outFl) {

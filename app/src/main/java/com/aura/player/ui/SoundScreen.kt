@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.PhoneInTalk
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -88,6 +89,7 @@ fun SoundScreen(
     val now by AudioEngine.now.collectAsState()
     val uiSettings by vm.settings.collectAsState()
     var showDevicePicker by remember { mutableStateOf(false) }
+    var showAmbience by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
         FlatTopBar(
@@ -413,12 +415,35 @@ fun SoundScreen(
                                     AudioEngine.setNormalize(it)
                                 }
                                 HorizontalDivider(color = c.border)
+                                SoundToggle("Ночной режим (Компрессор)", "Тихие детали становятся слышнее, резкие всплески — мягче", s.nightMode) {
+                                    AudioEngine.setNightMode(it)
+                                }
+                                HorizontalDivider(color = c.border)
                                 SoundToggle("Режим Моно", "Сводит левый и правый каналы (удобно для 1 наушника)", s.mono) {
                                     AudioEngine.setMono(it)
                                 }
                                 HorizontalDivider(color = c.border)
                                 SoundToggle("Плавное затухание", "Мягкий старт и пауза без щелчков", s.smoothFade) {
                                     AudioEngine.setSmoothFade(it)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        FlatCard(
+                            Modifier.fillMaxWidth(),
+                            color = if (s.anyAmbience) c.accentSoft else c.surface,
+                            onClick = { showAmbience = true },
+                            padding = PaddingValues(14.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.NightsStay, null, tint = c.accent, modifier = Modifier.size(22.dp))
+                                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                    Text("Атмосферный микшер", style = MaterialTheme.typography.titleSmall, color = if (s.anyAmbience) c.accent else c.text)
+                                    Text(
+                                        if (s.anyAmbience) "Активен · фоновый звук смешивается с музыкой" else "Дождь, камин, прибой, винил, коричневый шум поверх музыки",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = c.textDim,
+                                    )
                                 }
                             }
                         }
@@ -450,6 +475,7 @@ fun SoundScreen(
             onDismiss = { showDevicePicker = false },
         )
     }
+    if (showAmbience) AmbienceMixerSheet { showAmbience = false }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

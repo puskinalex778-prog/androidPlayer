@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.aura.player.data.ArtLoader
 import com.aura.player.data.BookmarkStore
 import com.aura.player.data.CustomTheme
 import com.aura.player.data.Library
@@ -357,8 +358,45 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         Library.saveUser(ctx, emptyList())
         if (!AudioEngine.now.value.isRadio) AudioEngine.stop()
         prefs.lastUri = ""
+        ArtLoader.clearMisses()
         publish()
         toast.value = "Список музыки очищен"
+    }
+
+    /** Проверяет доступность всех сохранённых URI и убирает «мёртвые» ссылки, если файлы были удалены извне. */
+    fun cleanMissingTracks() {
+        val snapshot = userTracks.toList()
+        if (snapshot.isEmpty()) {
+            toast.value = "Список пуст"
+            return
+        }
+        viewModelScope.launch {
+            val alive = withContext(Dispatchers.IO) {
+                val cr = ctx.contentResolver
+                snapshot.filter { t ->
+                    val u = runCatching { Uri.parse(t.uri) }.getOrNull() ?: return@filter false
+                    if (u.scheme == "file") {
+                        u.path?.let { java.io.File(it).exists() } == true
+                    } else {
+                        runCatching { cr.openFileDescriptor(u, "r")?.use { true } ?: false }.getOrDefault(false)
+                    }
+                }
+            }
+            val removedCount = snapshot.size - alive.size
+            ArtLoader.clearMisses()
+            if (removedCount <= 0) {
+                toast.value = "Все ${snapshot.size} файлов на месте!"
+            } else {
+                val aliveSet = alive.map { it.uri }.toSet()
+                userTracks = alive
+                Library.saveUser(ctx, alive)
+                val nextPl = playlists.value.map { p -> p.copy(uris = p.uris.filter { it in aliveSet }) }
+                playlists.value = nextPl
+                Library.savePlaylists(ctx, nextPl)
+                publish()
+                toast.value = "Убрано пропавших ссылок: $removedCount"
+            }
+        }
     }
 
     fun openExternal(uri: Uri) {

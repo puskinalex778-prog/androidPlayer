@@ -60,6 +60,7 @@ import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Radio
@@ -370,6 +371,7 @@ private fun AppRoot(
     var showSleep by remember { mutableStateOf(false) }
     var showDockCustomizer by remember { mutableStateOf(false) }
     var showStats by remember { mutableStateOf(false) }
+    var showAmbience by remember { mutableStateOf(false) }
     var showCarMode by rememberSaveable { mutableStateOf(false) }
 
     val now by AudioEngine.now.collectAsState()
@@ -416,6 +418,7 @@ private fun AppRoot(
                 outputLabel = output.activeLabel,
                 styleLabel = settings.style.title,
                 sleepActive = sleepAt > 0 || sleepAfterTrack,
+                ambienceActive = sound.anyAmbience,
                 dockCount = settings.dockActions.size,
                 nowTitle = if (now.hasMedia) now.title else null,
                 onNavigate = { t, sub, lt ->
@@ -429,6 +432,7 @@ private fun AppRoot(
                 onAddFolder = { closeMenu(); onAddFolder(null) },
                 onDevicePicker = { closeMenu(); onRequestDevicePicker() },
                 onDockCustomizer = { closeMenu(); showDockCustomizer = true },
+                onAmbience = { closeMenu(); showAmbience = true },
                 onCarMode = { closeMenu(); showCarMode = true },
                 onStats = { closeMenu(); showStats = true },
                 onSleep = { closeMenu(); showSleep = true },
@@ -537,6 +541,9 @@ private fun AppRoot(
     if (showStats) {
         StatsSheet(vm = vm, onDismiss = { showStats = false })
     }
+    if (showAmbience) {
+        AmbienceMixerSheet(onDismiss = { showAmbience = false })
+    }
 }
 
 // ===================== Боковое меню =====================
@@ -554,6 +561,7 @@ private fun FlatDrawerMenu(
     outputLabel: String,
     styleLabel: String,
     sleepActive: Boolean,
+    ambienceActive: Boolean,
     dockCount: Int,
     nowTitle: String?,
     onNavigate: (Tab, Int, LibTab?) -> Unit,
@@ -561,6 +569,7 @@ private fun FlatDrawerMenu(
     onAddFolder: () -> Unit,
     onDevicePicker: () -> Unit,
     onDockCustomizer: () -> Unit,
+    onAmbience: () -> Unit,
     onCarMode: () -> Unit,
     onStats: () -> Unit,
     onSleep: () -> Unit,
@@ -689,6 +698,13 @@ private fun FlatDrawerMenu(
                     badge = "$dockCount кн.",
                     selected = false,
                     onClick = onDockCustomizer,
+                )
+                DrawerItem(
+                    icon = Icons.Rounded.NightsStay,
+                    title = "Атмосфера (фон)",
+                    badge = if (ambienceActive) "Вкл" else null,
+                    selected = false,
+                    onClick = onAmbience,
                 )
                 DrawerItem(
                     icon = Icons.Rounded.DirectionsCar,

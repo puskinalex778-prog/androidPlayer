@@ -265,6 +265,7 @@ fun FullPlayer(
     val favTracks by vm.favoriteTracks.collectAsState()
     val allBookmarks by vm.bookmarks.collectAsState()
     val trackNotes by vm.trackNotes.collectAsState()
+    val liveBpm by AudioEngine.liveBpm.collectAsState()
     val sleepAt by AudioEngine.sleepAt.collectAsState()
     val sleepAfterTrack by AudioEngine.sleepAfterTrack.collectAsState()
     val artBmp by AudioEngine.art.collectAsState()
@@ -281,6 +282,7 @@ fun FullPlayer(
     var showBookmarks by remember { mutableStateOf(false) }
     var showTrackInfo by remember { mutableStateOf(false) }
     var showNote by remember { mutableStateOf(false) }
+    var showAmbience by remember { mutableStateOf(false) }
     var deleteConfirmTrack by remember { mutableStateOf<Track?>(null) }
     var beat by remember { mutableFloatStateOf(0f) }
     var dismissDragY by remember { mutableFloatStateOf(0f) }
@@ -582,6 +584,21 @@ fun FullPlayer(
                         fontWeight = FontWeight.Bold,
                         color = c.text,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (liveBpm in 60..195 && now.isPlaying) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "$liveBpm BPM",
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        color = c.accent,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(c.accentSoft)
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
                     )
                 }
                 Spacer(Modifier.weight(1f))
@@ -752,6 +769,7 @@ fun FullPlayer(
                         PlayerDockAction.VISUALIZER -> action.title to (stage == 2)
                         PlayerDockAction.BOOKMARK -> action.title to hasBookmarks
                         PlayerDockAction.NOTE -> action.title to (trackUri != null && !trackNotes[trackUri].isNullOrBlank())
+                        PlayerDockAction.AMBIENCE -> action.title to sound.anyAmbience
                         PlayerDockAction.CAR_MODE -> action.title to false
                         PlayerDockAction.INFO -> action.title to false
                     }
@@ -775,6 +793,7 @@ fun FullPlayer(
                                 PlayerDockAction.VISUALIZER -> { vm.setPlayerStage(2); showVizPicker = true }
                                 PlayerDockAction.BOOKMARK -> showBookmarks = true
                                 PlayerDockAction.NOTE -> if (now.track != null) showNote = true else showLyrics = true
+                                PlayerDockAction.AMBIENCE -> showAmbience = true
                                 PlayerDockAction.CAR_MODE -> onOpenCarMode()
                                 PlayerDockAction.INFO -> if (now.track != null) showTrackInfo = true else showOutput = true
                             }
@@ -822,6 +841,7 @@ fun FullPlayer(
             )
         }
     }
+    if (showAmbience) AmbienceMixerSheet { showAmbience = false }
     deleteConfirmTrack?.let { tr ->
         ConfirmPhysicalDeleteDialog(
             track = tr,

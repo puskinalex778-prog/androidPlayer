@@ -86,6 +86,12 @@ class Prefs(context: Context) {
     var deviceEqEnabled: Boolean get() = sp.getBoolean("deviceEqEnabled", true); set(v) = put("deviceEqEnabled", v)
     var deviceEqAuto: Boolean get() = sp.getBoolean("deviceEqAuto", true); set(v) = put("deviceEqAuto", v)
     var deviceEqManualId: String get() = str("deviceEqManualId", ""); set(v) = put("deviceEqManualId", v)
+    var nightMode: Boolean get() = sp.getBoolean("nightMode", false); set(v) = put("nightMode", v)
+    var ambRain: Float get() = sp.getFloat("ambRain", 0f); set(v) = put("ambRain", v)
+    var ambFire: Float get() = sp.getFloat("ambFire", 0f); set(v) = put("ambFire", v)
+    var ambWaves: Float get() = sp.getFloat("ambWaves", 0f); set(v) = put("ambWaves", v)
+    var ambVinyl: Float get() = sp.getFloat("ambVinyl", 0f); set(v) = put("ambVinyl", v)
+    var ambBrown: Float get() = sp.getFloat("ambBrown", 0f); set(v) = put("ambBrown", v)
 
     // ---- радио ----
     var quality: Int get() = sp.getInt("quality", 1); set(v) = put("quality", v)

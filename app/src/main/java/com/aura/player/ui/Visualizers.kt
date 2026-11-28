@@ -237,6 +237,13 @@ private class FrequencyAnalyzer(val bands: Int) {
     private var prevSnareRaw = 0f
     private var prevGuitarRaw = 0f
 
+    // Живой медианный детектор темпа (BPM) по ударам баса
+    private val bpmIntervals = FloatArray(8)
+    private var bpmCount = 0
+    private var bpmIdx = 0
+    private var lastBeatNs = 0L
+    private var smoothBpm = 0f
+
     private var agcPeak = 0.55f
     private var agc24 = 0.55f
     private var bassAvg = 0f
@@ -418,12 +425,35 @@ private class FrequencyAnalyzer(val bands: Int) {
         energy = (bass * 0.50f + mid * 0.35f + high * 0.15f).coerceIn(0f, 1f)
         peakEnergy = if (energy >= peakEnergy) energy else (peakEnergy - dt * 0.48f).coerceAtLeast(0f)
 
-        // Детектор басового удара (быстрая атака, мягкий спад)
+        // Детектор басового удара (быстрая атака, мягкий спад) + живой BPM-счётчик
         bassAvg = bassAvg * exp(-dt * 3.5f) + bass * (1f - exp(-dt * 3.5f))
         val bassJump = bass - bassAvg
         if (active && bassJump > 0.065f && bass > 0.22f) {
             bassHit = max(bassHit, ((bassJump * 5.5f).coerceIn(0.45f, 1f)))
             partyHue = (partyHue + 28f) % 360f
+            if (bassJump > 0.08f && bass > 0.25f) {
+                val sinceLastMs = (frameNs - lastBeatNs) / 1_000_000L
+                if (lastBeatNs > 0L && sinceLastMs in 280L..1150L) {
+                    bpmIntervals[bpmIdx] = sinceLastMs / 1000f
+                    bpmIdx = (bpmIdx + 1) % bpmIntervals.size
+                    if (bpmCount < bpmIntervals.size) bpmCount++
+                    if (bpmCount >= 4) {
+                        val sorted = bpmIntervals.copyOf(bpmCount).also { it.sort() }
+                        val med = sorted[bpmCount / 2]
+                        var rawBpm = 60f / med
+                        while (rawBpm < 68f) rawBpm *= 2f
+                        while (rawBpm > 188f) rawBpm *= 0.5f
+                        smoothBpm = if (smoothBpm < 40f) rawBpm else smoothBpm * 0.78f + rawBpm * 0.22f
+                        val rounded = smoothBpm.toInt()
+                        if (abs(AudioEngine.liveBpm.value - rounded) >= 2 || AudioEngine.liveBpm.value == 0) {
+                            AudioEngine.liveBpm.value = rounded
+                        }
+                    }
+                    lastBeatNs = frameNs
+                } else if (lastBeatNs == 0L || sinceLastMs > 1150L) {
+                    lastBeatNs = frameNs
+                }
+            }
         } else {
             bassHit *= exp(-dt * 7.5f)
         }
@@ -709,7 +739,8 @@ fun AudioVisualizer(
             }
             if (!playing && analyzer.levels.all { it < 0.008f } && analyzer.peaks.all { it < 0.008f } &&
                 analyzer.leds62.all { it < 0.008f } && analyzer.ledAfterglow62.all { it < 0.008f } &&
-                analyzer.strobeFlash < 0.008f && analyzer.bassHit < 0.008f
+                analyzer.strobeFlash < 0.008f && analyzer.bassHit < 0.008f &&
+                analyzer.drumsLevel < 0.008f && analyzer.vocalLevel < 0.008f && analyzer.guitarLevel < 0.008f
             ) break
         }
     }
