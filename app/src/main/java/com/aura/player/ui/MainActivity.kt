@@ -13,6 +13,7 @@ import android.hardware.SensorManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -54,12 +55,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhoneAndroid
@@ -67,6 +70,7 @@ import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SpeakerGroup
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
@@ -230,6 +234,18 @@ class MainActivity : ComponentActivity() {
         if (uri != null) vm.openSafTree(uri, targetPlaylistId = pl)
     }
 
+    private val pickAmbienceMp3 = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val name = runCatching {
+                contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) c.getString(0) else null
+                }
+            }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Свой звук"
+            AudioEngine.addCustomAmbienceLoop(uri, name)
+            Toast.makeText(this, "Атмосфера: добавлен луп «${name.substringBeforeLast('.')}»", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
@@ -293,6 +309,9 @@ class MainActivity : ComponentActivity() {
                             pickerPermLauncher.launch(audioPermission)
                         }
                     },
+                    onPickAmbienceMp3 = {
+                        runCatching { pickAmbienceMp3.launch(arrayOf("audio/*")) }
+                    },
                     onDeletePhysical = { requestPhysicalDelete(it) },
                 )
             }
@@ -346,6 +365,7 @@ private enum class Tab(val title: String, val icon: ImageVector) {
     RADIO("Радио", Icons.Rounded.Radio),
     SOUND("Звук", Icons.Rounded.Equalizer),
     SETTINGS("Настройки", Icons.Rounded.Settings),
+    EXTRAS("Дополнительно", Icons.Rounded.AutoAwesome),
 }
 
 @Composable
@@ -356,6 +376,7 @@ private fun AppRoot(
     onAddFiles: (playlistId: String?) -> Unit,
     onAddFolder: (playlistId: String?) -> Unit,
     onRequestDevicePicker: () -> Unit,
+    onPickAmbienceMp3: () -> Unit,
     onDeletePhysical: (Track) -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -366,6 +387,7 @@ private fun AppRoot(
     var libTab by rememberSaveable { mutableStateOf(LibTab.TRACKS) }
     var soundSection by rememberSaveable { mutableIntStateOf(0) }
     var settingsSection by rememberSaveable { mutableIntStateOf(0) }
+    var extrasSection by rememberSaveable { mutableIntStateOf(0) }
     var full by rememberSaveable { mutableStateOf(false) }
     var pickerMode by remember { mutableStateOf<Int?>(null) }
     var showSleep by remember { mutableStateOf(false) }
@@ -411,6 +433,7 @@ private fun AppRoot(
                 libTab = libTab,
                 soundSection = soundSection,
                 settingsSection = settingsSection,
+                extrasSection = extrasSection,
                 trackCount = tracks.size,
                 playlistCount = playlists.size,
                 voiceLabel = if (sound.voice.ordinal != 0) sound.voice.title else null,
@@ -426,13 +449,13 @@ private fun AppRoot(
                     if (lt != null) libTab = lt
                     if (t == Tab.SOUND) soundSection = sub
                     if (t == Tab.SETTINGS) settingsSection = sub
+                    if (t == Tab.EXTRAS) extrasSection = sub
                     closeMenu()
                 },
                 onAddFiles = { closeMenu(); onAddFiles(null) },
                 onAddFolder = { closeMenu(); onAddFolder(null) },
                 onDevicePicker = { closeMenu(); onRequestDevicePicker() },
                 onDockCustomizer = { closeMenu(); showDockCustomizer = true },
-                onAmbience = { closeMenu(); showAmbience = true },
                 onCarMode = { closeMenu(); showCarMode = true },
                 onStats = { closeMenu(); showStats = true },
                 onSleep = { closeMenu(); showSleep = true },
@@ -443,7 +466,7 @@ private fun AppRoot(
         Box(Modifier.fillMaxSize()) {
             StyleBackdrop()
 
-            val bottomSpace = if (now.hasMedia) 156 else 92
+            val bottomSpace = if (now.hasMedia) 208 else 112
             Box(Modifier.fillMaxSize().statusBarsPadding()) {
                 AnimatedContent(tab, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "tab") { t ->
                     when (t) {
@@ -457,6 +480,7 @@ private fun AppRoot(
                             onOpenDevicePicker = onRequestDevicePicker,
                             bottomPadding = bottomSpace,
                             onDeletePhysical = onDeletePhysical,
+                            onOpenPlayer = { full = true },
                         )
                         Tab.RADIO -> RadioScreen(vm = vm, onMenu = openMenu, bottomPadding = bottomSpace)
                         Tab.SOUND -> SoundScreen(
@@ -465,6 +489,7 @@ private fun AppRoot(
                             onSectionChange = { soundSection = it },
                             onMenu = openMenu,
                             bottomPadding = bottomSpace,
+                            onPickAmbienceMp3 = onPickAmbienceMp3,
                         )
                         Tab.SETTINGS -> SettingsScreen(
                             vm = vm,
@@ -475,6 +500,18 @@ private fun AppRoot(
                             onOpenDockCustomizer = { showDockCustomizer = true },
                             onOpenCarMode = { showCarMode = true },
                             onOpenStats = { showStats = true },
+                        )
+                        Tab.EXTRAS -> ExtrasHubScreen(
+                            vm = vm,
+                            section = extrasSection,
+                            onSectionChange = { extrasSection = it },
+                            onMenu = openMenu,
+                            onPickAmbienceMp3 = onPickAmbienceMp3,
+                            onOpenDockCustomizer = { showDockCustomizer = true },
+                            onOpenCarMode = { showCarMode = true },
+                            onOpenStats = { showStats = true },
+                            onOpenSleep = { showSleep = true },
+                            bottomPadding = bottomSpace,
                         )
                     }
                 }
@@ -501,12 +538,13 @@ private fun AppRoot(
                 FullPlayer(
                     vm = vm,
                     onClose = { full = false },
-                    onOpenVoice = { full = false; tab = Tab.SOUND; soundSection = 0 },
+                    onOpenVoice = { full = false; tab = Tab.EXTRAS; extrasSection = 2 },
                     onOpenEq = { full = false; tab = Tab.SOUND; soundSection = 1 },
                     onOpenRadio = { full = false; tab = Tab.RADIO },
                     onOpenPlaylists = { full = false; tab = Tab.LIBRARY; libTab = LibTab.PLAYLISTS },
                     onOpenCarMode = { showCarMode = true },
                     onCustomizeDock = { showDockCustomizer = true },
+                    onPickAmbienceMp3 = onPickAmbienceMp3,
                     onDeletePhysical = onDeletePhysical,
                 )
             }
@@ -542,7 +580,7 @@ private fun AppRoot(
         StatsSheet(vm = vm, onDismiss = { showStats = false })
     }
     if (showAmbience) {
-        AmbienceMixerSheet(onDismiss = { showAmbience = false })
+        AmbienceMixerSheet(onPickCustomMp3 = onPickAmbienceMp3, onDismiss = { showAmbience = false })
     }
 }
 
@@ -554,6 +592,7 @@ private fun FlatDrawerMenu(
     libTab: LibTab,
     soundSection: Int,
     settingsSection: Int,
+    extrasSection: Int,
     trackCount: Int,
     playlistCount: Int,
     voiceLabel: String?,
@@ -569,7 +608,6 @@ private fun FlatDrawerMenu(
     onAddFolder: () -> Unit,
     onDevicePicker: () -> Unit,
     onDockCustomizer: () -> Unit,
-    onAmbience: () -> Unit,
     onCarMode: () -> Unit,
     onStats: () -> Unit,
     onSleep: () -> Unit,
@@ -645,13 +683,6 @@ private fun FlatDrawerMenu(
                 ) { onNavigate(Tab.RADIO, 0, null) }
 
                 DrawerItem(
-                    icon = Icons.Rounded.RecordVoiceOver,
-                    title = "Эффекты голоса",
-                    badge = voiceLabel,
-                    selected = tab == Tab.SOUND && soundSection == 0,
-                ) { onNavigate(Tab.SOUND, 0, null) }
-
-                DrawerItem(
                     icon = Icons.Rounded.Equalizer,
                     title = "Эквалайзер",
                     badge = eqLabel,
@@ -673,10 +704,41 @@ private fun FlatDrawerMenu(
                 ) { onNavigate(Tab.SETTINGS, 0, null) }
 
                 DrawerItem(
-                    icon = Icons.Rounded.Tune,
+                    icon = Icons.Rounded.Settings,
                     title = "Настройки",
                     selected = tab == Tab.SETTINGS && settingsSection == 1,
                 ) { onNavigate(Tab.SETTINGS, 1, null) }
+
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider(color = c.border)
+                Spacer(Modifier.height(14.dp))
+                DrawerLabel("ДОПОЛНИТЕЛЬНО")
+
+                DrawerItem(
+                    icon = Icons.Rounded.NightsStay,
+                    title = "Атмосфера (10 DSP + MP3)",
+                    badge = if (ambienceActive) "Вкл" else null,
+                    selected = tab == Tab.EXTRAS && extrasSection == 0,
+                ) { onNavigate(Tab.EXTRAS, 0, null) }
+
+                DrawerItem(
+                    icon = Icons.Rounded.MusicNote,
+                    title = "BPM и Тональность",
+                    selected = tab == Tab.EXTRAS && extrasSection == 1,
+                ) { onNavigate(Tab.EXTRAS, 1, null) }
+
+                DrawerItem(
+                    icon = Icons.Rounded.RecordVoiceOver,
+                    title = "Изменение голоса",
+                    badge = voiceLabel,
+                    selected = tab == Tab.EXTRAS && extrasSection == 2,
+                ) { onNavigate(Tab.EXTRAS, 2, null) }
+
+                DrawerItem(
+                    icon = Icons.Rounded.Sync,
+                    title = "Синхронизация визуала",
+                    selected = tab == Tab.EXTRAS && extrasSection == 3,
+                ) { onNavigate(Tab.EXTRAS, 3, null) }
 
                 Spacer(Modifier.height(10.dp))
                 HorizontalDivider(color = c.border)
@@ -698,13 +760,6 @@ private fun FlatDrawerMenu(
                     badge = "$dockCount кн.",
                     selected = false,
                     onClick = onDockCustomizer,
-                )
-                DrawerItem(
-                    icon = Icons.Rounded.NightsStay,
-                    title = "Атмосфера (фон)",
-                    badge = if (ambienceActive) "Вкл" else null,
-                    selected = false,
-                    onClick = onAmbience,
                 )
                 DrawerItem(
                     icon = Icons.Rounded.DirectionsCar,
@@ -801,7 +856,8 @@ private fun FlatBottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            Tab.entries.forEach { t ->
+            val bottomTabs = listOf(Tab.LIBRARY, Tab.RADIO, Tab.SOUND, Tab.SETTINGS)
+            bottomTabs.forEach { t ->
                 val sel = t == selected
                 Column(
                     Modifier

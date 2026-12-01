@@ -15,6 +15,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -43,14 +45,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Radio
@@ -67,6 +73,8 @@ import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -139,6 +147,8 @@ fun MiniPlayer(now: NowPlaying, onOpen: () -> Unit, modifier: Modifier = Modifie
     val art by AudioEngine.art.collectAsState()
     val bg = if (c.style == UiStyle.GLASS) c.surfaceSolid.copy(alpha = 0.88f) else c.surface
     var dragY by remember { mutableFloatStateOf(0f) }
+    var scrubFrac by remember { mutableStateOf<Float?>(null) }
+
     Column(
         modifier
             .fillMaxWidth()
@@ -151,18 +161,79 @@ fun MiniPlayer(now: NowPlaying, onOpen: () -> Unit, modifier: Modifier = Modifie
                     },
                     onDragCancel = { dragY = 0f },
                 ) { _, dy -> dragY += dy }
-            }
-            .clickable(onClick = onOpen),
+            },
     ) {
+        // Интерактивная полоса прогресса — касание или свайп перематывает трек без открытия полного окна
         if (!now.isRadio && dur > 0) {
-            Box(Modifier.fillMaxWidth().height(2.dp).background(c.border)) {
-                Box(Modifier.fillMaxWidth((pos.toFloat() / dur).coerceIn(0f, 1f)).height(2.dp).background(c.accent))
+            val shownFrac = (scrubFrac ?: (pos.toFloat() / dur)).coerceIn(0f, 1f)
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(18.dp)
+                    .pointerInput(dur) {
+                        detectTapGestures { offset ->
+                            val w = size.width.coerceAtLeast(1)
+                            val frac = (offset.x / w).coerceIn(0f, 1f)
+                            AudioEngine.seekTo((frac * dur).toLong())
+                        }
+                    }
+                    .pointerInput(dur) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { offset ->
+                                val w = size.width.coerceAtLeast(1)
+                                scrubFrac = (offset.x / w).coerceIn(0f, 1f)
+                            },
+                            onDragEnd = {
+                                scrubFrac?.let { AudioEngine.seekTo((it * dur).toLong()) }
+                                scrubFrac = null
+                            },
+                            onDragCancel = { scrubFrac = null },
+                        ) { change, _ ->
+                            change.consume()
+                            val w = size.width.coerceAtLeast(1)
+                            val frac = (change.position.x / w).coerceIn(0f, 1f)
+                            scrubFrac = frac
+                        }
+                    },
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(if (scrubFrac != null) 5.dp else 3.5.dp)
+                        .background(c.border),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(shownFrac)
+                            .height(if (scrubFrac != null) 5.dp else 3.5.dp)
+                            .background(c.accent),
+                    )
+                }
+                if (scrubFrac != null) {
+                    Text(
+                        fmtTime((shownFrac * dur).toLong()),
+                        fontSize = 9.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        color = c.onAccent,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(end = 8.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(c.accent)
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
             }
         } else {
             HorizontalDivider(thickness = c.borderWidth, color = c.border)
         }
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onOpen)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val st = now.station
@@ -253,6 +324,7 @@ fun FullPlayer(
     onOpenPlaylists: () -> Unit = {},
     onOpenCarMode: () -> Unit = {},
     onCustomizeDock: () -> Unit = {},
+    onPickAmbienceMp3: () -> Unit = {},
     onDeletePhysical: (Track) -> Unit = {},
 ) {
     val c = LocalAura.current
@@ -266,6 +338,7 @@ fun FullPlayer(
     val allBookmarks by vm.bookmarks.collectAsState()
     val trackNotes by vm.trackNotes.collectAsState()
     val liveBpm by AudioEngine.liveBpm.collectAsState()
+    val trackAnalysis by AudioEngine.trackAnalysis.collectAsState()
     val sleepAt by AudioEngine.sleepAt.collectAsState()
     val sleepAfterTrack by AudioEngine.sleepAfterTrack.collectAsState()
     val artBmp by AudioEngine.art.collectAsState()
@@ -283,6 +356,7 @@ fun FullPlayer(
     var showTrackInfo by remember { mutableStateOf(false) }
     var showNote by remember { mutableStateOf(false) }
     var showAmbience by remember { mutableStateOf(false) }
+    var showDisplayMenu by remember { mutableStateOf(false) }
     var deleteConfirmTrack by remember { mutableStateOf<Track?>(null) }
     var beat by remember { mutableFloatStateOf(0f) }
     var dismissDragY by remember { mutableFloatStateOf(0f) }
@@ -358,12 +432,74 @@ fun FullPlayer(
                     IconButton(onClick = onClose) {
                         Icon(Icons.Rounded.KeyboardArrowDown, "Свернуть", tint = c.text, modifier = Modifier.size(30.dp))
                     }
-                    Box(Modifier.weight(1f).padding(horizontal = 2.dp)) {
-                        FlatSegmentedControl(
-                            options = listOf("Кассета", "Обложка", "Визуал"),
-                            selectedIndex = stage,
-                            onSelect = { vm.setPlayerStage(it) },
-                        )
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        val stageTitle = when (stage) {
+                            0 -> "Кассета"
+                            1 -> "Обложка"
+                            else -> "Визуал"
+                        }
+                        Box {
+                            Row(
+                                Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(c.surface)
+                                    .border(c.borderWidth, c.border, RoundedCornerShape(50))
+                                    .clickable { showDisplayMenu = true }
+                                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(Icons.Rounded.Layers, null, tint = c.accent, modifier = Modifier.size(16.dp))
+                                Text(
+                                    "Отображение · $stageTitle",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = c.text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Icon(Icons.Rounded.KeyboardArrowDown, null, tint = c.textDim, modifier = Modifier.size(16.dp))
+                            }
+                            DropdownMenu(
+                                expanded = showDisplayMenu,
+                                onDismissRequest = { showDisplayMenu = false },
+                                containerColor = c.surfaceSolid,
+                            ) {
+                                listOf(
+                                    Triple(0, "Кассета", Icons.Rounded.Album),
+                                    Triple(1, "Обложка", Icons.Rounded.Image),
+                                    Triple(2, "Визуал", Icons.Rounded.AutoAwesome),
+                                ).forEach { (idx, label, ic) ->
+                                    val sel = stage == idx
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                label,
+                                                color = if (sel) c.accent else c.text,
+                                                fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
+                                            )
+                                        },
+                                        leadingIcon = { Icon(ic, null, tint = if (sel) c.accent else c.textDim, modifier = Modifier.size(20.dp)) },
+                                        trailingIcon = if (sel) {
+                                            { Icon(Icons.Rounded.Check, null, tint = c.accent, modifier = Modifier.size(18.dp)) }
+                                        } else null,
+                                        onClick = {
+                                            vm.setPlayerStage(idx)
+                                            showDisplayMenu = false
+                                        },
+                                    )
+                                }
+                                HorizontalDivider(color = c.border)
+                                DropdownMenuItem(
+                                    text = { Text("Стиль визуала (${vizType.title})", color = c.text) },
+                                    leadingIcon = { Icon(Icons.Rounded.GraphicEq, null, tint = c.accent, modifier = Modifier.size(20.dp)) },
+                                    onClick = {
+                                        showDisplayMenu = false
+                                        showVizPicker = true
+                                    },
+                                )
+                            }
+                        }
                     }
                     IconButton(onClick = { if (!now.isRadio) showQueue = true else onClose() }) {
                         Icon(
@@ -587,14 +723,24 @@ fun FullPlayer(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (liveBpm in 60..195 && now.isPlaying) {
-                    Spacer(Modifier.width(6.dp))
+                val bpmVal = when {
+                    !now.isRadio && (trackAnalysis?.overallBpm ?: 0) in 60..200 -> trackAnalysis!!.overallBpm
+                    liveBpm in 60..195 && now.isPlaying -> liveBpm
+                    else -> 0
+                }
+                val keyShort = if (!now.isRadio) trackAnalysis?.keyShort.orEmpty() else ""
+                val badgeParts = buildList {
+                    if (bpmVal > 0) add("$bpmVal BPM")
+                    if (keyShort.isNotBlank()) add(keyShort)
+                }
+                if (badgeParts.isNotEmpty()) {
                     Text(
-                        "$liveBpm BPM",
+                        badgeParts.joinToString(" · "),
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
                         color = c.accent,
+                        maxLines = 1,
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .background(c.accentSoft)
@@ -841,7 +987,7 @@ fun FullPlayer(
             )
         }
     }
-    if (showAmbience) AmbienceMixerSheet { showAmbience = false }
+    if (showAmbience) AmbienceMixerSheet(onPickCustomMp3 = onPickAmbienceMp3) { showAmbience = false }
     deleteConfirmTrack?.let { tr ->
         ConfirmPhysicalDeleteDialog(
             track = tr,

@@ -82,6 +82,7 @@ fun SoundScreen(
     onSectionChange: (Int) -> Unit,
     onMenu: () -> Unit,
     bottomPadding: Int,
+    onPickAmbienceMp3: () -> Unit = {},
 ) {
     val c = LocalAura.current
     val s by AudioEngine.sound.collectAsState()
@@ -440,7 +441,7 @@ fun SoundScreen(
                                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                                     Text("Атмосферный микшер", style = MaterialTheme.typography.titleSmall, color = if (s.anyAmbience) c.accent else c.text)
                                     Text(
-                                        if (s.anyAmbience) "Активен · фоновый звук смешивается с музыкой" else "Дождь, камин, прибой, винил, коричневый шум поверх музыки",
+                                        if (s.anyAmbience) "Активен · баланс и фон смешиваются с музыкой" else "10 DSP-звуков, баланс громкости и свой зацикленный MP3",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = c.textDim,
                                     )
@@ -456,6 +457,7 @@ fun SoundScreen(
                     }
                 }
             }
+            item { Spacer(Modifier.height(36.dp)) }
         }
     }
 
@@ -475,7 +477,7 @@ fun SoundScreen(
             onDismiss = { showDevicePicker = false },
         )
     }
-    if (showAmbience) AmbienceMixerSheet { showAmbience = false }
+    if (showAmbience) AmbienceMixerSheet(onPickCustomMp3 = onPickAmbienceMp3) { showAmbience = false }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

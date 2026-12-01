@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -39,6 +40,7 @@ import com.aura.player.data.AudioQualityMode
 import com.aura.player.data.DecoderPriority
 import com.aura.player.data.DeviceEqCatalog
 import com.aura.player.data.DeviceEqProfile
+import com.aura.player.data.Library
 import com.aura.player.data.OutputMode
 import com.aura.player.data.Prefs
 import com.aura.player.data.Quality
@@ -48,6 +50,8 @@ import com.aura.player.data.StemIsolationMode
 import com.aura.player.data.StreamOption
 import com.aura.player.data.StreamResolver
 import com.aura.player.data.Track
+import com.aura.player.data.TrackAnalysis
+import com.aura.player.data.TrackAnalyzer
 import com.aura.player.data.TrackStat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +63,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.pow
 
@@ -108,13 +114,28 @@ data class SoundState(
     val deviceEqManualId: String = "",
     val activeDeviceProfile: DeviceEqProfile? = null,
     val nightMode: Boolean = false,
+    val ambMixBalance: Float = 0.45f,
     val ambRain: Float = 0f,
+    val ambStorm: Float = 0f,
     val ambFire: Float = 0f,
     val ambWaves: Float = 0f,
+    val ambWind: Float = 0f,
+    val ambForest: Float = 0f,
+    val ambTrain: Float = 0f,
+    val ambCafe: Float = 0f,
     val ambVinyl: Float = 0f,
     val ambBrown: Float = 0f,
+    val customAmbUri: String = "",
+    val customAmbName: String = "",
+    val customAmbVol: Float = 0.7f,
+    val customAmbLoops: List<Pair<String, String>> = emptyList(),
 ) {
-    val anyAmbience: Boolean get() = ambRain > 0.01f || ambFire > 0.01f || ambWaves > 0.01f || ambVinyl > 0.01f || ambBrown > 0.01f
+    val anyProceduralAmbience: Boolean
+        get() = ambRain > 0.01f || ambStorm > 0.01f || ambFire > 0.01f || ambWaves > 0.01f ||
+            ambWind > 0.01f || ambForest > 0.01f || ambTrain > 0.01f || ambCafe > 0.01f ||
+            ambVinyl > 0.01f || ambBrown > 0.01f
+
+    val anyAmbience: Boolean get() = anyProceduralAmbience || customAmbUri.isNotBlank()
 }
 
 data class OutputState(
@@ -163,7 +184,12 @@ object AudioEngine {
     val sleepAfterTrack = MutableStateFlow(false)
     val stats = MutableStateFlow<List<TrackStat>>(emptyList())
     val liveBpm = MutableStateFlow(0)
+    val trackAnalysis = MutableStateFlow<TrackAnalysis?>(null)
+    val analyzingTrack = MutableStateFlow(false)
 
+    private var ambiencePlayer: ExoPlayer? = null
+    private var loadedCustomAmbUri: String = ""
+    private var analysisJob: Job? = null
     private var queueTracks: List<Track> = emptyList()
     private var currentStation: Station? = null
     private var currentStream: StreamOption? = null
@@ -219,6 +245,12 @@ object AudioEngine {
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
         player.addListener(listener)
+
+        ambiencePlayer = ExoPlayer.Builder(app)
+            .setAudioAttributes(mediaAttributes(), false)
+            .build().apply {
+                repeatMode = Player.REPEAT_MODE_ONE
+            }
 
         restoreSound()
         setupOutputs()
@@ -658,8 +690,16 @@ object AudioEngine {
             abLoop.value = AbLoop()
             liveBpm.value = 0
             applyPlayback()
-            if (!isRadio) loadArt(track?.uri)
+            if (!isRadio) {
+                loadArt(track?.uri)
+                analyzeTrack(track?.uri, force = false)
+            } else {
+                analysisJob?.cancel()
+                trackAnalysis.value = null
+                analyzingTrack.value = false
+            }
         }
+        syncAmbiencePlayer()
         if (p.isPlaying && id != null && id != lastRecordedId) {
             lastRecordedId = id
             val curTitle = track?.title ?: md.title?.toString() ?: currentStation?.name ?: ""
@@ -682,6 +722,31 @@ object AudioEngine {
             val bmp = withContext(Dispatchers.IO) { ArtLoader.load(app, uri, 720) }
             art.value = bmp
             accent.value = bmp?.let { withContext(Dispatchers.Default) { ArtLoader.accentOf(it) } }
+        }
+    }
+
+    fun analyzeCurrentTrack(force: Boolean = true) {
+        val t = now.value.track
+        if (t == null || now.value.isRadio) return
+        analyzeTrack(t.uri, force = force)
+    }
+
+    private fun analyzeTrack(uri: String?, force: Boolean) {
+        analysisJob?.cancel()
+        if (uri.isNullOrBlank()) {
+            trackAnalysis.value = null
+            analyzingTrack.value = false
+            return
+        }
+        analyzingTrack.value = true
+        analysisJob = scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching { TrackAnalyzer.analyze(app, uri, force = force) }.getOrNull()
+            }
+            if (now.value.track?.uri == uri) {
+                trackAnalysis.value = res
+                analyzingTrack.value = false
+            }
         }
     }
 
@@ -722,17 +787,150 @@ object AudioEngine {
     fun setNormalize(v: Boolean) { sound.update { it.copy(normalize = v) }; prefs.normalize = v; fx.normalize = v }
     fun setNightMode(v: Boolean) { sound.update { it.copy(nightMode = v) }; prefs.nightMode = v; fx.nightMode = v }
 
+    fun setAmbMixBalance(v: Float) {
+        val c = v.coerceIn(0f, 1f)
+        sound.update { it.copy(ambMixBalance = c) }
+        prefs.ambMixBalance = c
+        fx.ambMixBalance = c
+        syncAmbiencePlayer()
+    }
+
     fun setAmbRain(v: Float) { val c = v.coerceIn(0f, 1f); sound.update { it.copy(ambRain = c) }; prefs.ambRain = c; fx.ambRain = c }
+    fun setAmbStorm(v: Float) { val c = v.coerceIn(0f, 1f); sound.update { it.copy(ambStorm = c) }; prefs.ambStorm = c; fx.ambStorm = c }
     fun setAmbFire(v: Float) { val c = v.coerceIn(0f, 1f); sound.update { it.copy(ambFire = c) }; prefs.ambFire = c; fx.ambFire = c }
     fun setAmbWaves(v: Float) { val c = v.coerceIn(0f, 1f); sound.update { it.copy(ambWaves = c) }; prefs.ambWaves = c; fx.ambWaves = c }
+    fun setAmbWind(v: Float) { val c = v.coerceIn(0f, 1f); sound.update { it.copy(ambWind = c) }; prefs.ambWind = c; fx.ambWind = c }
+    fun setAmbForest(v: Float) { val c = v.coerceIn(0f, 1f); sound.update { it.copy(ambForest = c) }; prefs.ambForest = c; fx.ambForest = c }
+    fun setAmbTrain(v: Float) { val c = v.coerceIn(0f, 1f); sound.update { it.copy(ambTrain = c) }; prefs.ambTrain = c; fx.ambTrain = c }
+    fun setAmbCafe(v: Float) { val c = v.coerceIn(0f, 1f); sound.update { it.copy(ambCafe = c) }; prefs.ambCafe = c; fx.ambCafe = c }
     fun setAmbVinyl(v: Float) { val c = v.coerceIn(0f, 1f); sound.update { it.copy(ambVinyl = c) }; prefs.ambVinyl = c; fx.ambVinyl = c }
     fun setAmbBrown(v: Float) { val c = v.coerceIn(0f, 1f); sound.update { it.copy(ambBrown = c) }; prefs.ambBrown = c; fx.ambBrown = c }
 
-    fun applyAmbiencePreset(rain: Float, fire: Float, waves: Float, vinyl: Float, brown: Float) {
-        setAmbRain(rain); setAmbFire(fire); setAmbWaves(waves); setAmbVinyl(vinyl); setAmbBrown(brown)
+    fun applyAmbiencePreset(
+        rain: Float = 0f,
+        storm: Float = 0f,
+        fire: Float = 0f,
+        waves: Float = 0f,
+        wind: Float = 0f,
+        forest: Float = 0f,
+        train: Float = 0f,
+        cafe: Float = 0f,
+        vinyl: Float = 0f,
+        brown: Float = 0f,
+    ) {
+        setAmbRain(rain); setAmbStorm(storm); setAmbFire(fire); setAmbWaves(waves); setAmbWind(wind)
+        setAmbForest(forest); setAmbTrain(train); setAmbCafe(cafe); setAmbVinyl(vinyl); setAmbBrown(brown)
     }
 
-    fun clearAmbience() = applyAmbiencePreset(0f, 0f, 0f, 0f, 0f)
+    fun clearAmbience() {
+        applyAmbiencePreset()
+        selectCustomAmbienceLoop(null)
+    }
+
+    fun addCustomAmbienceLoop(uri: Uri, displayName: String) {
+        Library.persist(app, uri)
+        val uriStr = uri.toString()
+        val cleanName = displayName.substringBeforeLast('.').ifBlank { "Свой звук" }
+        val existing = sound.value.customAmbLoops.filterNot { it.first == uriStr }
+        val updated = (listOf(uriStr to cleanName) + existing).take(12)
+        saveCustomAmbLoops(updated)
+        prefs.customAmbUri = uriStr
+        prefs.customAmbName = cleanName
+        sound.update { it.copy(customAmbUri = uriStr, customAmbName = cleanName, customAmbLoops = updated) }
+        fx.ambCustomActive = true
+        syncAmbiencePlayer()
+    }
+
+    fun selectCustomAmbienceLoop(uriStr: String?) {
+        if (uriStr.isNullOrBlank()) {
+            prefs.customAmbUri = ""
+            prefs.customAmbName = ""
+            sound.update { it.copy(customAmbUri = "", customAmbName = "") }
+            fx.ambCustomActive = false
+            syncAmbiencePlayer()
+            return
+        }
+        val name = sound.value.customAmbLoops.firstOrNull { it.first == uriStr }?.second ?: "Свой звук"
+        prefs.customAmbUri = uriStr
+        prefs.customAmbName = name
+        sound.update { it.copy(customAmbUri = uriStr, customAmbName = name) }
+        fx.ambCustomActive = true
+        syncAmbiencePlayer()
+    }
+
+    fun removeCustomAmbienceLoop(uriStr: String) {
+        val updated = sound.value.customAmbLoops.filterNot { it.first == uriStr }
+        saveCustomAmbLoops(updated)
+        val curWas = sound.value.customAmbUri == uriStr
+        if (curWas) {
+            prefs.customAmbUri = ""
+            prefs.customAmbName = ""
+        }
+        sound.update {
+            it.copy(
+                customAmbLoops = updated,
+                customAmbUri = if (curWas) "" else it.customAmbUri,
+                customAmbName = if (curWas) "" else it.customAmbName,
+            )
+        }
+        fx.ambCustomActive = sound.value.customAmbUri.isNotBlank()
+        syncAmbiencePlayer()
+    }
+
+    fun setCustomAmbVol(v: Float) {
+        val c = v.coerceIn(0f, 1f)
+        prefs.customAmbVol = c
+        sound.update { it.copy(customAmbVol = c) }
+        syncAmbiencePlayer()
+    }
+
+    private fun saveCustomAmbLoops(list: List<Pair<String, String>>) {
+        val arr = JSONArray()
+        list.forEach { (u, n) ->
+            arr.put(JSONObject().put("u", u).put("n", n))
+        }
+        prefs.customAmbListJson = arr.toString()
+    }
+
+    private fun loadCustomAmbLoops(): List<Pair<String, String>> = runCatching {
+        val raw = prefs.customAmbListJson
+        if (raw.isBlank()) return emptyList()
+        val arr = JSONArray(raw)
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val u = o.optString("u")
+            val n = o.optString("n")
+            if (u.isNotBlank()) u to n.ifBlank { "Свой звук" } else null
+        }
+    }.getOrDefault(emptyList())
+
+    private fun syncAmbiencePlayer() {
+        val ap = ambiencePlayer ?: return
+        val st = sound.value
+        val uri = st.customAmbUri
+        if (uri.isBlank()) {
+            if (ap.isPlaying) ap.pause()
+            fx.ambCustomActive = false
+            return
+        }
+        fx.ambCustomActive = true
+        val ambScale = (st.ambMixBalance * 1.45f).coerceIn(0f, 1.35f)
+        ap.volume = (st.customAmbVol * ambScale).coerceIn(0f, 1f)
+        if (loadedCustomAmbUri != uri) {
+            loadedCustomAmbUri = uri
+            runCatching {
+                ap.setMediaItem(MediaItem.fromUri(uri))
+                ap.repeatMode = Player.REPEAT_MODE_ONE
+                ap.prepare()
+            }
+        }
+        val mainPlaying = ::player.isInitialized && player.isPlaying
+        if (mainPlaying && st.customAmbVol > 0.01f && st.ambMixBalance > 0.01f) {
+            if (!ap.isPlaying) runCatching { ap.play() }
+        } else {
+            if (ap.isPlaying) runCatching { ap.pause() }
+        }
+    }
     fun setSmoothFade(v: Boolean) { sound.update { it.copy(smoothFade = v) }; prefs.smoothFade = v }
     fun setAutoCrossfade(v: Boolean) {
         sound.update { it.copy(autoCrossfade = v) }
@@ -879,28 +1077,46 @@ object AudioEngine {
             deviceEqAuto = prefs.deviceEqAuto,
             deviceEqManualId = prefs.deviceEqManualId,
             nightMode = prefs.nightMode,
+            ambMixBalance = prefs.ambMixBalance.coerceIn(0f, 1f),
             ambRain = prefs.ambRain.coerceIn(0f, 1f),
+            ambStorm = prefs.ambStorm.coerceIn(0f, 1f),
             ambFire = prefs.ambFire.coerceIn(0f, 1f),
             ambWaves = prefs.ambWaves.coerceIn(0f, 1f),
+            ambWind = prefs.ambWind.coerceIn(0f, 1f),
+            ambForest = prefs.ambForest.coerceIn(0f, 1f),
+            ambTrain = prefs.ambTrain.coerceIn(0f, 1f),
+            ambCafe = prefs.ambCafe.coerceIn(0f, 1f),
             ambVinyl = prefs.ambVinyl.coerceIn(0f, 1f),
             ambBrown = prefs.ambBrown.coerceIn(0f, 1f),
+            customAmbUri = prefs.customAmbUri,
+            customAmbName = prefs.customAmbName,
+            customAmbVol = prefs.customAmbVol.coerceIn(0f, 1f),
+            customAmbLoops = loadCustomAmbLoops(),
         )
         fx.width = prefs.width
         fx.balance = prefs.balance
         fx.mono = prefs.mono
         fx.normalize = prefs.normalize
         fx.nightMode = prefs.nightMode
+        fx.ambMixBalance = prefs.ambMixBalance.coerceIn(0f, 1f)
         fx.ambRain = prefs.ambRain.coerceIn(0f, 1f)
+        fx.ambStorm = prefs.ambStorm.coerceIn(0f, 1f)
         fx.ambFire = prefs.ambFire.coerceIn(0f, 1f)
         fx.ambWaves = prefs.ambWaves.coerceIn(0f, 1f)
+        fx.ambWind = prefs.ambWind.coerceIn(0f, 1f)
+        fx.ambForest = prefs.ambForest.coerceIn(0f, 1f)
+        fx.ambTrain = prefs.ambTrain.coerceIn(0f, 1f)
+        fx.ambCafe = prefs.ambCafe.coerceIn(0f, 1f)
         fx.ambVinyl = prefs.ambVinyl.coerceIn(0f, 1f)
         fx.ambBrown = prefs.ambBrown.coerceIn(0f, 1f)
+        fx.ambCustomActive = prefs.customAmbUri.isNotBlank()
         fx.limiterEnabled = prefs.limiterEnabled
         applyQualityToFx()
         applyOffloadPreferences()
         pushEq()
         resolveDeviceEq()
         applyPlayback()
+        syncAmbiencePlayer()
     }
 
     // ======================= Маршрутизация вывода: Авто / Динамик / Наушники (в т.ч. «как при звонке») =======================

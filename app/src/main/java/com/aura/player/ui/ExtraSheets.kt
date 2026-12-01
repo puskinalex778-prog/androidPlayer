@@ -43,6 +43,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Air
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -58,8 +61,12 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.Forest
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.LocalCafe
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NightsStay
@@ -73,7 +80,12 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Thunderstorm
+import androidx.compose.material.icons.rounded.Train
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -535,17 +547,40 @@ fun VisualizerPickerSheet(vm: MainViewModel, onDismiss: () -> Unit) {
                             Modifier.weight(1f),
                             color = if (sel) c.accent else c.surface2,
                             onClick = { vm.setVisualizer(vt) },
-                            padding = PaddingValues(vertical = 12.dp, horizontal = 6.dp),
+                            padding = PaddingValues(vertical = 10.dp, horizontal = 6.dp),
                         ) {
-                            Text(
-                                vt.title,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (sel) c.onAccent else c.text,
-                                modifier = Modifier.fillMaxWidth(),
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Column(
+                                Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    when (vt) {
+                                        VisualizerType.BARS -> Icons.Rounded.Equalizer
+                                        VisualizerType.PARTY -> Icons.Rounded.AutoAwesome
+                                        VisualizerType.LEDS_62 -> Icons.Rounded.GraphicEq
+                                        VisualizerType.PIXELS -> Icons.Rounded.BarChart
+                                        VisualizerType.WAVE -> Icons.Rounded.Waves
+                                        VisualizerType.RADIAL -> Icons.Rounded.Album
+                                        VisualizerType.LED_VU -> Icons.Rounded.Tune
+                                        VisualizerType.PARTICLES -> Icons.Rounded.NightsStay
+                                        VisualizerType.MIRROR -> Icons.Rounded.Air
+                                        VisualizerType.BAND -> Icons.Rounded.MusicNote
+                                    },
+                                    null,
+                                    tint = if (sel) c.onAccent else c.accent,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    vt.title,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (sel) c.onAccent else c.text,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                     repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -1022,11 +1057,14 @@ fun CarModeOverlay(vm: MainViewModel, onClose: () -> Unit) {
     }
 }
 
-// ===================== 9. 5-канальный DSP-микшер атмосферы (Дождь, Камин, Прибой, Винил, Шум) =====================
+// ===================== 9. 10-канальный DSP-микшер атмосферы + Баланс + Свой MP3 (луп) =====================
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AmbienceMixerSheet(onDismiss: () -> Unit) {
+fun AmbienceMixerSheet(
+    onPickCustomMp3: () -> Unit = {},
+    onDismiss: () -> Unit,
+) {
     val c = LocalAura.current
     val s by AudioEngine.sound.collectAsState()
 
@@ -1036,71 +1074,269 @@ fun AmbienceMixerSheet(onDismiss: () -> Unit) {
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 26.dp),
+                .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
+                Icon(Icons.Rounded.NightsStay, null, tint = c.accent, modifier = Modifier.size(24.dp))
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
                     Text("Атмосферный микшер", style = MaterialTheme.typography.titleLarge, color = c.text)
-                    Text("Фоновые звуки в реальном времени поверх музыки", style = MaterialTheme.typography.bodySmall, color = c.textDim)
+                    Text("10 DSP-звуков + баланс + свой зацикленный MP3", style = MaterialTheme.typography.bodySmall, color = c.textDim)
                 }
                 if (s.anyAmbience) {
-                    TextButton(onClick = { AudioEngine.clearAmbience() }) { Text("Выключить", color = c.danger) }
+                    TextButton(onClick = { AudioEngine.clearAmbience() }) { Text("Выкл. всё", color = c.danger) }
                 }
             }
+            AmbienceMixerContent(onPickCustomMp3 = onPickCustomMp3)
+        }
+    }
+}
 
-            if (s.quality == AudioQualityMode.DIRECT_PURE) {
-                FlatCard(
-                    Modifier.fillMaxWidth(),
-                    color = c.accentSoft,
-                    onClick = { AudioEngine.setAudioQuality(AudioQualityMode.STUDIO_FLOAT) },
-                    padding = PaddingValues(12.dp),
-                ) {
+@Composable
+fun AmbienceMixerContent(onPickCustomMp3: () -> Unit = {}) {
+    val c = LocalAura.current
+    val s by AudioEngine.sound.collectAsState()
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (s.quality == AudioQualityMode.DIRECT_PURE && s.anyProceduralAmbience) {
+            FlatCard(
+                Modifier.fillMaxWidth(),
+                color = c.accentSoft,
+                onClick = { AudioEngine.setAudioQuality(AudioQualityMode.STUDIO_FLOAT) },
+                padding = PaddingValues(12.dp),
+            ) {
+                Text(
+                    "В режиме Direct встроенные DSP-звуки в обходе. Нажмите сюда, чтобы переключить на 32-bit DSP.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.text,
+                )
+            }
+        }
+
+        // ---- Баланс громкости Музыка <-> Атмосфера ----
+        FlatCard(Modifier.fillMaxWidth(), color = c.surface, padding = PaddingValues(14.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val bal = s.ambMixBalance
+                val musicPct = (if (bal <= 0.5f) 100 else (100 - ((bal - 0.5f) * 164f).roundToInt())).coerceIn(18, 100)
+                val ambPct = ((bal * 145f).roundToInt()).coerceIn(0, 135)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Tune, null, tint = c.accent, modifier = Modifier.size(18.dp))
                     Text(
-                        "В режиме Direct фоновая атмосфера в обходе. Нажмите, чтобы переключить на 32-bit DSP.",
-                        style = MaterialTheme.typography.bodySmall,
+                        "Баланс: Музыка / Атмосфера",
+                        style = MaterialTheme.typography.titleSmall,
                         color = c.text,
+                        modifier = Modifier.weight(1f).padding(start = 8.dp),
                     )
                 }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Icon(Icons.Rounded.MusicNote, null, tint = c.accent, modifier = Modifier.size(15.dp))
+                        Text("Музыка $musicPct%", style = MaterialTheme.typography.labelMedium, color = c.text, fontFamily = FontFamily.Monospace)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Фон $ambPct%", style = MaterialTheme.typography.labelMedium, color = c.accent, fontFamily = FontFamily.Monospace)
+                        Icon(Icons.Rounded.NightsStay, null, tint = c.accent, modifier = Modifier.size(15.dp))
+                    }
+                }
+                androidx.compose.material3.Slider(
+                    value = bal,
+                    onValueChange = { AudioEngine.setAmbMixBalance(it) },
+                    valueRange = 0f..1f,
+                    colors = androidx.compose.material3.SliderDefaults.colors(
+                        thumbColor = c.accent,
+                        activeTrackColor = c.accent,
+                        inactiveTrackColor = c.surface2,
+                    ),
+                )
+                Text(
+                    "Влево — музыка громче, фон мягче; вправо — атмосфера выходит на передний план",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.textDim,
+                )
             }
+        }
 
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FlatChip("Дождь за окном", s.ambRain > 0.3f && s.ambFire < 0.1f, onClick = {
-                    AudioEngine.applyAmbiencePreset(rain = 0.55f, fire = 0f, waves = 0f, vinyl = 0.15f, brown = 0f)
-                })
-                FlatChip("Уютный камин", s.ambFire > 0.3f, onClick = {
-                    AudioEngine.applyAmbiencePreset(rain = 0.25f, fire = 0.60f, waves = 0f, vinyl = 0f, brown = 0f)
-                })
-                FlatChip("Ночной океан", s.ambWaves > 0.3f, onClick = {
-                    AudioEngine.applyAmbiencePreset(rain = 0f, fire = 0f, waves = 0.60f, vinyl = 0f, brown = 0.15f)
-                })
-                FlatChip("Lo-Fi Винил", s.ambVinyl > 0.35f && s.ambRain < 0.25f, onClick = {
-                    AudioEngine.applyAmbiencePreset(rain = 0.18f, fire = 0f, waves = 0f, vinyl = 0.55f, brown = 0f)
-                })
-                FlatChip("Фокус / Сон", s.ambBrown > 0.35f, onClick = {
-                    AudioEngine.applyAmbiencePreset(rain = 0.20f, fire = 0f, waves = 0f, vinyl = 0f, brown = 0.55f)
-                })
-            }
+        // ---- Свой зацикленный MP3 поверх музыки ----
+        FlatCard(
+            Modifier.fillMaxWidth(),
+            color = if (s.customAmbUri.isNotBlank()) c.accentSoft else c.surface,
+            padding = PaddingValues(14.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.AllInclusive, null, tint = c.accent, modifier = Modifier.size(20.dp))
+                    Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                        Text("Свой зацикленный MP3 (луп)", style = MaterialTheme.typography.titleSmall, color = c.text)
+                        Text(
+                            if (s.customAmbUri.isNotBlank()) "Активен: ${s.customAmbName} (повтор ∞)"
+                            else "Загрузите любой MP3/WAV/OGG — будет играть по кругу поверх музыки",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (s.customAmbUri.isNotBlank()) c.accent else c.textDim,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
 
-            FlatCard(Modifier.fillMaxWidth(), padding = PaddingValues(14.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    LabeledSlider("Дождь", "${(s.ambRain * 100).roundToInt()}%", s.ambRain, 0f..1f, 0) {
-                        AudioEngine.setAmbRain(it)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlatPrimaryButton(
+                        text = "Загрузить MP3",
+                        icon = Icons.Rounded.UploadFile,
+                        onClick = onPickCustomMp3,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (s.customAmbUri.isNotBlank()) {
+                        FlatTonalButton(
+                            text = "Стоп",
+                            icon = Icons.Rounded.Close,
+                            onClick = { AudioEngine.selectCustomAmbienceLoop(null) },
+                        )
                     }
-                    LabeledSlider("Камин и треск дров", "${(s.ambFire * 100).roundToInt()}%", s.ambFire, 0f..1f, 0) {
-                        AudioEngine.setAmbFire(it)
-                    }
-                    LabeledSlider("Морской прибой", "${(s.ambWaves * 100).roundToInt()}%", s.ambWaves, 0f..1f, 0) {
-                        AudioEngine.setAmbWaves(it)
-                    }
-                    LabeledSlider("Виниловый шорох", "${(s.ambVinyl * 100).roundToInt()}%", s.ambVinyl, 0f..1f, 0) {
-                        AudioEngine.setAmbVinyl(it)
-                    }
-                    LabeledSlider("Коричневый шум (Brown Noise)", "${(s.ambBrown * 100).roundToInt()}%", s.ambBrown, 0f..1f, 0) {
-                        AudioEngine.setAmbBrown(it)
+                }
+
+                if (s.customAmbUri.isNotBlank()) {
+                    LabeledSlider(
+                        title = "Громкость своего MP3",
+                        value = "${(s.customAmbVol * 100).roundToInt()}%",
+                        v = s.customAmbVol,
+                        range = 0f..1f,
+                        steps = 0,
+                    ) { AudioEngine.setCustomAmbVol(it) }
+                }
+
+                if (s.customAmbLoops.isNotEmpty()) {
+                    Text("Сохранённые звуки (нажмите, чтобы включить/выключить):", style = MaterialTheme.typography.labelSmall, color = c.textDim)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        s.customAmbLoops.forEach { (uriStr, name) ->
+                            val active = s.customAmbUri == uriStr
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(c.controlRadius))
+                                    .background(if (active) c.surfaceSolid else c.surface2)
+                                    .border(c.borderWidth, if (active) c.accent else c.border, RoundedCornerShape(c.controlRadius))
+                                    .clickable {
+                                        if (active) AudioEngine.selectCustomAmbienceLoop(null)
+                                        else AudioEngine.selectCustomAmbienceLoop(uriStr)
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    if (active) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    null,
+                                    tint = if (active) c.accent else c.textDim,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (active) c.accent else c.text,
+                                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                IconButton(
+                                    onClick = { AudioEngine.removeCustomAmbienceLoop(uriStr) },
+                                    modifier = Modifier.size(28.dp),
+                                ) {
+                                    Icon(Icons.Rounded.DeleteOutline, "Убрать", tint = c.textDim, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
+
+        // ---- Быстрые атмосферные сцены ----
+        Text("БЫСТРЫЕ СЦЕНЫ", style = MaterialTheme.typography.labelSmall, color = c.textDim)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlatChip("Ливень и гроза", s.ambRain > 0.3f && s.ambStorm > 0.2f, onClick = {
+                AudioEngine.applyAmbiencePreset(rain = 0.55f, storm = 0.50f, wind = 0.22f)
+            }, icon = Icons.Rounded.Thunderstorm)
+            FlatChip("Уютный камин", s.ambFire > 0.35f, onClick = {
+                AudioEngine.applyAmbiencePreset(rain = 0.25f, fire = 0.65f, vinyl = 0.12f)
+            }, icon = Icons.Rounded.LocalFireDepartment)
+            FlatChip("Ночной океан", s.ambWaves > 0.35f, onClick = {
+                AudioEngine.applyAmbiencePreset(waves = 0.65f, wind = 0.25f, brown = 0.12f)
+            }, icon = Icons.Rounded.Waves)
+            FlatChip("Ночной поезд", s.ambTrain > 0.35f, onClick = {
+                AudioEngine.applyAmbiencePreset(train = 0.65f, rain = 0.28f)
+            }, icon = Icons.Rounded.Train)
+            FlatChip("Лес и сверчки", s.ambForest > 0.35f, onClick = {
+                AudioEngine.applyAmbiencePreset(forest = 0.60f, fire = 0.35f, wind = 0.18f)
+            }, icon = Icons.Rounded.Forest)
+            FlatChip("Кофейня", s.ambCafe > 0.35f, onClick = {
+                AudioEngine.applyAmbiencePreset(cafe = 0.60f, rain = 0.22f, vinyl = 0.18f)
+            }, icon = Icons.Rounded.LocalCafe)
+            FlatChip("Lo-Fi Винил", s.ambVinyl > 0.35f && s.ambCafe < 0.1f, onClick = {
+                AudioEngine.applyAmbiencePreset(rain = 0.20f, vinyl = 0.60f)
+            }, icon = Icons.Rounded.Album)
+            FlatChip("Глубокий сон", s.ambBrown > 0.35f, onClick = {
+                AudioEngine.applyAmbiencePreset(rain = 0.20f, brown = 0.60f, wind = 0.15f)
+            }, icon = Icons.Rounded.Bedtime)
+        }
+
+        // ---- 10 процедурных DSP-каналов ----
+        FlatCard(Modifier.fillMaxWidth(), padding = PaddingValues(14.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                AmbienceChannelRow(Icons.Rounded.WaterDrop, "Дождь за окном", s.ambRain) { AudioEngine.setAmbRain(it) }
+                AmbienceChannelRow(Icons.Rounded.Thunderstorm, "Гроза и раскаты грома", s.ambStorm) { AudioEngine.setAmbStorm(it) }
+                AmbienceChannelRow(Icons.Rounded.LocalFireDepartment, "Камин и треск дров", s.ambFire) { AudioEngine.setAmbFire(it) }
+                AmbienceChannelRow(Icons.Rounded.Waves, "Морской прибой", s.ambWaves) { AudioEngine.setAmbWaves(it) }
+                AmbienceChannelRow(Icons.Rounded.Air, "Горный ветер", s.ambWind) { AudioEngine.setAmbWind(it) }
+                AmbienceChannelRow(Icons.Rounded.Forest, "Ночной лес и сверчки", s.ambForest) { AudioEngine.setAmbForest(it) }
+                AmbienceChannelRow(Icons.Rounded.Train, "Поезд (стук колёс)", s.ambTrain) { AudioEngine.setAmbTrain(it) }
+                AmbienceChannelRow(Icons.Rounded.LocalCafe, "Уютное кафе (гул)", s.ambCafe) { AudioEngine.setAmbCafe(it) }
+                AmbienceChannelRow(Icons.Rounded.Album, "Виниловый шорох", s.ambVinyl) { AudioEngine.setAmbVinyl(it) }
+                AmbienceChannelRow(Icons.Rounded.GraphicEq, "Коричневый шум (Brown Noise)", s.ambBrown) { AudioEngine.setAmbBrown(it) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AmbienceChannelRow(
+    icon: ImageVector,
+    title: String,
+    value: Float,
+    onChange: (Float) -> Unit,
+) {
+    val c = LocalAura.current
+    val active = value > 0.01f
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = if (active) c.accent else c.textDim, modifier = Modifier.size(18.dp))
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                color = if (active) c.accent else c.text,
+                modifier = Modifier.weight(1f).padding(start = 8.dp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                "${(value * 100).roundToInt()}%",
+                style = MaterialTheme.typography.labelMedium,
+                fontFamily = FontFamily.Monospace,
+                color = if (active) c.accent else c.textDim,
+            )
+        }
+        androidx.compose.material3.Slider(
+            value = value,
+            onValueChange = onChange,
+            valueRange = 0f..1f,
+            colors = androidx.compose.material3.SliderDefaults.colors(
+                thumbColor = c.accent,
+                activeTrackColor = c.accent,
+                inactiveTrackColor = c.surface2,
+            ),
+        )
     }
 }

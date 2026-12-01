@@ -48,9 +48,16 @@ class FxProcessor : BaseAudioProcessor() {
     @Volatile var mono = false
     @Volatile var normalize = false
     @Volatile var nightMode = false
+    @Volatile var ambMixBalance = 0.45f
+    @Volatile var ambCustomActive = false
     @Volatile var ambRain = 0f
+    @Volatile var ambStorm = 0f
     @Volatile var ambFire = 0f
     @Volatile var ambWaves = 0f
+    @Volatile var ambWind = 0f
+    @Volatile var ambForest = 0f
+    @Volatile var ambTrain = 0f
+    @Volatile var ambCafe = 0f
     @Volatile var ambVinyl = 0f
     @Volatile var ambBrown = 0f
     @Volatile private var preampDb = 0f
@@ -126,16 +133,31 @@ class FxProcessor : BaseAudioProcessor() {
     private var stemSideEnv = 0.05f
     private var nightEnv = 0.16f
 
-    // Состояние 5-канального процедурного DSP-микшера атмосферы (Дождь, Камин, Прибой, Винил, Коричневый шум)
+    // Состояние 10-канального процедурного DSP-микшера атмосферы
     private var rainLpL = 0f
     private var rainLpR = 0f
     private var rainHpL = 0f
     private var rainHpR = 0f
+    private var thunderEnv = 0f
+    private var thunderLp = 0f
     private var fireBassLp = 0f
     private var fireCrack = 0f
     private var waveLfoPhase = 0.0
     private var waveLpL = 0f
     private var waveLpR = 0f
+    private var windLfoPhase = 0.0
+    private var windLpL = 0f
+    private var windLpR = 0f
+    private var cricketPhase = 0.0
+    private var cricketPulse = 0.0
+    private var trainPhase = 0.0
+    private var trainHit = 0f
+    private var trainLp = 0f
+    private var cafeLpL = 0f
+    private var cafeLpR = 0f
+    private var cafeHpL = 0f
+    private var cafeHpR = 0f
+    private var cafeModPhase = 0.0
     private var vinylPop = 0f
     private var brownL = 0f
     private var brownR = 0f
@@ -334,12 +356,22 @@ class FxProcessor : BaseAudioProcessor() {
         val isMono = mono
         val isNorm = normalize
         val isNight = nightMode
+        val aMix = ambMixBalance.coerceIn(0f, 1f)
         val aRain = ambRain
+        val aStorm = ambStorm
         val aFire = ambFire
         val aWaves = ambWaves
+        val aWind = ambWind
+        val aForest = ambForest
+        val aTrain = ambTrain
+        val aCafe = ambCafe
         val aVinyl = ambVinyl
         val aBrown = ambBrown
-        val hasAmbience = aRain > 0.01f || aFire > 0.01f || aWaves > 0.01f || aVinyl > 0.01f || aBrown > 0.01f
+        val hasProcAmb = aRain > 0.01f || aStorm > 0.01f || aFire > 0.01f || aWaves > 0.01f || aWind > 0.01f ||
+            aForest > 0.01f || aTrain > 0.01f || aCafe > 0.01f || aVinyl > 0.01f || aBrown > 0.01f
+        val hasAmbience = hasProcAmb || ambCustomActive
+        val musicMixGain = if (hasAmbience && aMix > 0.5f) (1f - (aMix - 0.5f) * 1.6f).coerceIn(0.18f, 1f) else 1f
+        val ambMasterGain = if (aMix <= 0.5f) (aMix * 2f) else (1f + (aMix - 0.5f) * 0.7f)
         val stereo = ch == 2
         val dither = hiResDither && !outFl && !directBypass
         val bypass = directBypass || (
@@ -389,9 +421,17 @@ class FxProcessor : BaseAudioProcessor() {
         val nightRel = 1f / (sr * 0.22f)
         val stemEnvAlpha = 1f / (sr * 0.018f)
         val waveLfoInc = 2.0 * PI / (sr * 8.5)
+        val windLfoInc = 2.0 * PI / (sr * 6.2)
+        val cricketInc = 2.0 * PI * 4250.0 / sr
+        val cricketPulseInc = 2.0 * PI * 19.0 / sr
+        val trainInc = 1.0 / (sr * 1.15)
+        val cafeModInc = 2.0 * PI / (sr * 2.7)
         val aRainLp = coefLp(2400f)
         val aRainHp = coefLp(220f)
         val aFireLp = coefLp(150f)
+        val aThunderLp = coefLp(92f)
+        val aCafeLp = coefLp(1450f)
+        val aCafeHp = coefLp(260f)
 
         for (fIdx in 0 until frames) {
             if (inFl) {
@@ -578,19 +618,29 @@ class FxProcessor : BaseAudioProcessor() {
                 }
             }
 
-            // ---- 5. 5-канальный процедурный DSP-микшер атмосферы (поверх музыки) ----
+            // ---- 5. 10-канальный процедурный DSP-микшер атмосферы (поверх музыки) ----
             var ambL = 0f
             var ambR = 0f
-            if (hasAmbience) {
-                if (aRain > 0.01f) {
+            if (hasProcAmb && ambMasterGain > 0.005f) {
+                val rainTotal = max(aRain, aStorm * 0.85f)
+                if (rainTotal > 0.01f) {
                     val nL = noise(); val nR = noise()
                     rainLpL += aRainLp * (nL - rainLpL)
                     rainLpR += aRainLp * (nR - rainLpR)
                     rainHpL += aRainHp * (rainLpL - rainHpL)
                     rainHpR += aRainHp * (rainLpR - rainHpR)
                     val drop = if (abs(nL) > 0.996f) nL * 0.35f else 0f
-                    ambL += ((rainLpL - rainHpL) * 0.24f + drop) * aRain
-                    ambR += ((rainLpR - rainHpR) * 0.24f - drop * 0.5f) * aRain
+                    ambL += ((rainLpL - rainHpL) * 0.24f + drop) * rainTotal
+                    ambR += ((rainLpR - rainHpR) * 0.24f - drop * 0.5f) * rainTotal
+                }
+                if (aStorm > 0.01f) {
+                    val nt = noise()
+                    if (abs(nt) > 0.99993f) thunderEnv = 0.85f
+                    thunderEnv *= 0.99992f
+                    thunderLp += aThunderLp * (nt - thunderLp)
+                    val rumble = thunderLp * thunderEnv * 1.15f * aStorm
+                    ambL += rumble
+                    ambR += rumble * 0.92f
                 }
                 if (aFire > 0.01f) {
                     val n1 = noise()
@@ -598,8 +648,7 @@ class FxProcessor : BaseAudioProcessor() {
                     if (abs(n1) > 0.9985f) fireCrack = 0.65f
                     fireCrack *= 0.992f
                     val crackSig = fireCrack * noise() * 0.55f
-                    val fireVal = (fireBassLp * 0.42f + crackSig) * aFire
-                    ambL += fireVal
+                    ambL += (fireBassLp * 0.42f + crackSig) * aFire
                     ambR += (fireBassLp * 0.42f + crackSig * 0.7f) * aFire
                 }
                 if (aWaves > 0.01f) {
@@ -612,6 +661,54 @@ class FxProcessor : BaseAudioProcessor() {
                     val gainW = (0.08f + swell * 0.28f) * aWaves
                     ambL += waveLpL * gainW
                     ambR += waveLpR * gainW
+                }
+                if (aWind > 0.01f) {
+                    windLfoPhase += windLfoInc
+                    if (windLfoPhase > 2 * PI) windLfoPhase -= 2 * PI
+                    val gust = 0.35f + 0.65f * (0.5f + 0.5f * sin(windLfoPhase).toFloat())
+                    val cutW = 0.03f + gust * 0.09f
+                    windLpL += cutW * (noise() - windLpL)
+                    windLpR += cutW * (noise() - windLpR)
+                    ambL += windLpL * gust * 0.28f * aWind
+                    ambR += windLpR * gust * 0.26f * aWind
+                }
+                if (aForest > 0.01f) {
+                    cricketPhase += cricketInc
+                    if (cricketPhase > 2 * PI) cricketPhase -= 2 * PI
+                    cricketPulse += cricketPulseInc
+                    if (cricketPulse > 2 * PI) cricketPulse -= 2 * PI
+                    val gate = if (sin(cricketPulse * 0.07) > 0.35) ((0.5 + 0.5 * sin(cricketPulse)).toFloat()) else 0f
+                    val chirp = sin(cricketPhase).toFloat() * gate * 0.045f
+                    val nightBed = noise() * 0.008f
+                    ambL += (nightBed + chirp) * aForest
+                    ambR += (nightBed + chirp * 0.55f) * aForest
+                }
+                if (aTrain > 0.01f) {
+                    val prevT = trainPhase
+                    trainPhase += trainInc
+                    if (trainPhase >= 1.0) trainPhase -= 1.0
+                    // Ритм стыков: 0.00, 0.16 (тук-тук) ... 0.52, 0.68 (тук-тук)
+                    if ((prevT < 0.01 && trainPhase >= 0.01) || (prevT < 0.16 && trainPhase >= 0.16) ||
+                        (prevT < 0.52 && trainPhase >= 0.52) || (prevT < 0.68 && trainPhase >= 0.68)
+                    ) {
+                        trainHit = 0.75f
+                    }
+                    trainHit *= 0.9965f
+                    trainLp += aFireLp * (noise() - trainLp)
+                    val tSig = (trainLp * (0.34f + trainHit * 0.65f)) * aTrain
+                    ambL += tSig
+                    ambR += tSig * 0.95f
+                }
+                if (aCafe > 0.01f) {
+                    cafeModPhase += cafeModInc
+                    if (cafeModPhase > 2 * PI) cafeModPhase -= 2 * PI
+                    val mod = 0.72f + 0.28f * sin(cafeModPhase).toFloat()
+                    cafeLpL += aCafeLp * (noise() - cafeLpL)
+                    cafeLpR += aCafeLp * (noise() - cafeLpR)
+                    cafeHpL += aCafeHp * (cafeLpL - cafeHpL)
+                    cafeHpR += aCafeHp * (cafeLpR - cafeHpR)
+                    ambL += (cafeLpL - cafeHpL) * 0.22f * mod * aCafe
+                    ambR += (cafeLpR - cafeHpR) * 0.22f * (1.44f - mod) * aCafe
                 }
                 if (aVinyl > 0.01f) {
                     val nv = noise()
@@ -627,10 +724,12 @@ class FxProcessor : BaseAudioProcessor() {
                     ambL += brownL * 0.45f * aBrown
                     ambR += brownR * 0.45f * aBrown
                 }
+                ambL *= ambMasterGain
+                ambR *= ambMasterGain
             }
 
             var monoSum = 0f
-            val totalGain = g * normGain
+            val totalGain = g * normGain * musicMixGain
             val useLimiter = limiterEnabled
             for (c in 0 until ch) {
                 val ambAdd = if (c == 0) ambL else if (c == 1) ambR else (ambL + ambR) * 0.5f

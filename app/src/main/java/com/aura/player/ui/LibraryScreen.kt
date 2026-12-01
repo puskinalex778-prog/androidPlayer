@@ -105,6 +105,7 @@ fun LibraryScreen(
     onOpenDevicePicker: () -> Unit,
     bottomPadding: Int,
     onDeletePhysical: (Track) -> Unit = {},
+    onOpenPlayer: () -> Unit = {},
 ) {
     val c = LocalAura.current
     val tracks by vm.tracks.collectAsState()
@@ -276,7 +277,10 @@ fun LibraryScreen(
                             liked = t.uri in favTracks,
                             note = notes[t.uri],
                             onToggleLike = { vm.toggleFavoriteTrack(t.uri) },
-                            onClick = { vm.play(plTracks, t) },
+                            onClick = {
+                                if (now.track?.uri == t.uri && !now.isRadio) onOpenPlayer()
+                                else vm.play(plTracks, t)
+                            },
                             onAddToPlaylist = { addTrackToPl = t },
                             onNote = { noteTrack = t },
                             onRename = { renameTrack = t },
@@ -489,7 +493,10 @@ fun LibraryScreen(
                             liked = t.uri in favTracks,
                             note = notes[t.uri],
                             onToggleLike = { vm.toggleFavoriteTrack(t.uri) },
-                            onClick = { vm.play(shown, t) },
+                            onClick = {
+                                if (now.track?.uri == t.uri && !now.isRadio) onOpenPlayer()
+                                else vm.play(shown, t)
+                            },
                             onAddToPlaylist = { addTrackToPl = t },
                             onNote = { noteTrack = t },
                             onRename = { renameTrack = t },
