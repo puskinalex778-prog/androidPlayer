@@ -40,6 +40,7 @@ import com.aura.player.data.AudioQualityMode
 import com.aura.player.data.DecoderPriority
 import com.aura.player.data.DeviceEqCatalog
 import com.aura.player.data.DeviceEqProfile
+import com.aura.player.data.FreesoundItem
 import com.aura.player.data.Library
 import com.aura.player.data.OutputMode
 import com.aura.player.data.Prefs
@@ -129,6 +130,7 @@ data class SoundState(
     val customAmbName: String = "",
     val customAmbVol: Float = 0.7f,
     val customAmbLoops: List<Pair<String, String>> = emptyList(),
+    val ambPlayStandalone: Boolean = false,
 ) {
     val anyProceduralAmbience: Boolean
         get() = ambRain > 0.01f || ambStorm > 0.01f || ambFire > 0.01f || ambWaves > 0.01f ||
@@ -247,6 +249,7 @@ object AudioEngine {
         player.addListener(listener)
 
         ambiencePlayer = ExoPlayer.Builder(app)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(app, http), extractors))
             .setAudioAttributes(mediaAttributes(), false)
             .build().apply {
                 repeatMode = Player.REPEAT_MODE_ONE
@@ -884,6 +887,24 @@ object AudioEngine {
         syncAmbiencePlayer()
     }
 
+    fun setAmbPlayStandalone(on: Boolean) {
+        prefs.ambPlayStandalone = on
+        sound.update { it.copy(ambPlayStandalone = on) }
+        syncAmbiencePlayer()
+    }
+
+    fun selectFreesoundLoop(item: FreesoundItem) {
+        if (sound.value.customAmbUri == item.uri) {
+            selectCustomAmbienceLoop(null)
+            return
+        }
+        prefs.customAmbUri = item.uri
+        prefs.customAmbName = item.title
+        sound.update { it.copy(customAmbUri = item.uri, customAmbName = item.title) }
+        fx.ambCustomActive = true
+        syncAmbiencePlayer()
+    }
+
     private fun saveCustomAmbLoops(list: List<Pair<String, String>>) {
         val arr = JSONArray()
         list.forEach { (u, n) ->
@@ -925,7 +946,8 @@ object AudioEngine {
             }
         }
         val mainPlaying = ::player.isInitialized && player.isPlaying
-        if (mainPlaying && st.customAmbVol > 0.01f && st.ambMixBalance > 0.01f) {
+        val shouldPlay = (mainPlaying || st.ambPlayStandalone) && st.customAmbVol > 0.01f && st.ambMixBalance > 0.01f
+        if (shouldPlay) {
             if (!ap.isPlaying) runCatching { ap.play() }
         } else {
             if (ap.isPlaying) runCatching { ap.pause() }
@@ -1092,6 +1114,7 @@ object AudioEngine {
             customAmbName = prefs.customAmbName,
             customAmbVol = prefs.customAmbVol.coerceIn(0f, 1f),
             customAmbLoops = loadCustomAmbLoops(),
+            ambPlayStandalone = prefs.ambPlayStandalone,
         )
         fx.width = prefs.width
         fx.balance = prefs.balance

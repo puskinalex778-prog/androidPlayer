@@ -71,7 +71,9 @@ import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -117,6 +119,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aura.player.data.AudioQualityMode
+import com.aura.player.data.FreesoundCatalog
+import com.aura.player.data.FreesoundItem
 import com.aura.player.data.LyricsStore
 import com.aura.player.data.OutputMode
 import com.aura.player.data.PlayerDockAction
@@ -1081,7 +1085,7 @@ fun AmbienceMixerSheet(
                 Icon(Icons.Rounded.NightsStay, null, tint = c.accent, modifier = Modifier.size(24.dp))
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
                     Text("Атмосферный микшер", style = MaterialTheme.typography.titleLarge, color = c.text)
-                    Text("10 DSP-звуков + баланс + свой зацикленный MP3", style = MaterialTheme.typography.bodySmall, color = c.textDim)
+                    Text("16 живых записей Freesound CC0 · 10 DSP · свой MP3", style = MaterialTheme.typography.bodySmall, color = c.textDim)
                 }
                 if (s.anyAmbience) {
                     TextButton(onClick = { AudioEngine.clearAmbience() }) { Text("Выкл. всё", color = c.danger) }
@@ -1160,6 +1164,114 @@ fun AmbienceMixerContent(onPickCustomMp3: () -> Unit = {}) {
             }
         }
 
+        // ---- Живые записи Freesound.org (CC0 — свободная лицензия Public Domain) ----
+        FlatCard(Modifier.fillMaxWidth(), color = c.surface, padding = PaddingValues(14.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Public, null, tint = c.accent, modifier = Modifier.size(20.dp))
+                    Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                        Text("Живые звуки Freesound.org (CC0)", style = MaterialTheme.typography.titleSmall, color = c.text)
+                        Text(
+                            "12 реальных стерео-записей встроены офлайн + 4 длинных онлайн-трека",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.textDim,
+                        )
+                    }
+                }
+
+                // Переключатель «Играть фон даже на паузе»
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(c.controlRadius))
+                        .background(c.surface2)
+                        .clickable { AudioEngine.setAmbPlayStandalone(!s.ambPlayStandalone) }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text("Играть живой фон даже на паузе", style = MaterialTheme.typography.labelLarge, color = c.text)
+                        Text(
+                            "Удобно для сна, отдыха или прослушки звуков без музыки",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.textDim,
+                        )
+                    }
+                    androidx.compose.material3.Switch(
+                        checked = s.ambPlayStandalone,
+                        onCheckedChange = { AudioEngine.setAmbPlayStandalone(it) },
+                        colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = c.accent),
+                    )
+                }
+
+                if (s.customAmbUri.isNotBlank()) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(c.controlRadius))
+                            .background(c.accentSoft)
+                            .border(c.borderWidth, c.accent, RoundedCornerShape(c.controlRadius))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.AllInclusive, null, tint = c.accent, modifier = Modifier.size(18.dp))
+                        Text(
+                            "Сейчас играет: ${s.customAmbName}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = c.accent,
+                            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        TextButton(onClick = { AudioEngine.selectCustomAmbienceLoop(null) }) {
+                            Text("Стоп", color = c.danger)
+                        }
+                    }
+                    LabeledSlider(
+                        title = "Громкость живой записи / своего MP3",
+                        value = "${(s.customAmbVol * 100).roundToInt()}%",
+                        v = s.customAmbVol,
+                        range = 0f..1f,
+                        steps = 0,
+                    ) { AudioEngine.setCustomAmbVol(it) }
+                }
+
+                Text("ВСТРОЕННЫЕ ОФЛАЙН (РАБОТАЮТ БЕЗ ИНТЕРНЕТА)", style = MaterialTheme.typography.labelSmall, color = c.textDim)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FreesoundCatalog.offline.chunked(2).forEach { pair ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            pair.forEach { item ->
+                                FreesoundTile(
+                                    item = item,
+                                    active = s.customAmbUri == item.uri,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { AudioEngine.selectFreesoundLoop(item) },
+                                )
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+
+                Text("ДЛИННЫЕ ОНЛАЙН-АТМОСФЕРЫ (FREESOUND CC0)", style = MaterialTheme.typography.labelSmall, color = c.textDim)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FreesoundCatalog.online.chunked(2).forEach { pair ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            pair.forEach { item ->
+                                FreesoundTile(
+                                    item = item,
+                                    active = s.customAmbUri == item.uri,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { AudioEngine.selectFreesoundLoop(item) },
+                                )
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+
         // ---- Свой зацикленный MP3 поверх музыки ----
         FlatCard(
             Modifier.fillMaxWidth(),
@@ -1198,7 +1310,7 @@ fun AmbienceMixerContent(onPickCustomMp3: () -> Unit = {}) {
                     }
                 }
 
-                if (s.customAmbUri.isNotBlank()) {
+                if (s.customAmbUri.isNotBlank() && !s.customAmbUri.startsWith("asset:///") && !s.customAmbUri.startsWith("https://cdn.freesound.org/")) {
                     LabeledSlider(
                         title = "Громкость своего MP3",
                         value = "${(s.customAmbVol * 100).roundToInt()}%",
@@ -1338,5 +1450,63 @@ private fun AmbienceChannelRow(
                 inactiveTrackColor = c.surface2,
             ),
         )
+    }
+}
+
+@Composable
+private fun FreesoundTile(
+    item: FreesoundItem,
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val c = LocalAura.current
+    val icon = when (item.iconKey) {
+        "rain" -> Icons.Rounded.WaterDrop
+        "storm" -> Icons.Rounded.Thunderstorm
+        "fire" -> Icons.Rounded.LocalFireDepartment
+        "ocean" -> Icons.Rounded.Waves
+        "forest" -> Icons.Rounded.Forest
+        "night" -> Icons.Rounded.NightsStay
+        "train" -> Icons.Rounded.Train
+        "wind" -> Icons.Rounded.Air
+        "river" -> Icons.Rounded.WaterDrop
+        "cat" -> Icons.Rounded.Pets
+        "vinyl" -> Icons.Rounded.Album
+        else -> Icons.Rounded.LocalCafe
+    }
+    val shape = RoundedCornerShape(c.controlRadius)
+    Row(
+        modifier
+            .clip(shape)
+            .background(if (active) c.accentSoft else c.surface2)
+            .border(c.borderWidth, if (active) c.accent else c.border, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            if (active) Icons.Rounded.Pause else icon,
+            null,
+            tint = if (active) c.accent else c.textDim,
+            modifier = Modifier.size(19.dp),
+        )
+        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+            Text(
+                item.title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+                color = if (active) c.accent else c.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                item.durationLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = c.textDim,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }

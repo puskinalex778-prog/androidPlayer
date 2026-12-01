@@ -441,7 +441,7 @@ fun SoundScreen(
                                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                                     Text("Атмосферный микшер", style = MaterialTheme.typography.titleSmall, color = if (s.anyAmbience) c.accent else c.text)
                                     Text(
-                                        if (s.anyAmbience) "Активен · баланс и фон смешиваются с музыкой" else "10 DSP-звуков, баланс громкости и свой зацикленный MP3",
+                                        if (s.anyAmbience) "Активен · баланс и фон смешиваются с музыкой" else "16 живых звуков Freesound CC0, 10 DSP и свой MP3",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = c.textDim,
                                     )

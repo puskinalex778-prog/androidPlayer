@@ -102,6 +102,7 @@ class Prefs(context: Context) {
     var customAmbName: String get() = str("customAmbName", ""); set(v) = put("customAmbName", v)
     var customAmbVol: Float get() = sp.getFloat("customAmbVol", 0.55f); set(v) = put("customAmbVol", v)
     var customAmbListJson: String get() = str("customAmbListJson", "[]"); set(v) = put("customAmbListJson", v)
+    var ambPlayStandalone: Boolean get() = sp.getBoolean("ambPlayStandalone", false); set(v) = put("ambPlayStandalone", v)
 
     // ---- радио ----
     var quality: Int get() = sp.getInt("quality", 1); set(v) = put("quality", v)
