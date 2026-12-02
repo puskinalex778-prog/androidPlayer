@@ -13,335 +13,296 @@ import androidx.compose.ui.graphics.lerp
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 
 // =================================================================================================
-// ПОЛНОСТЬЮ ОБНОВЛЁННАЯ КОЛЛЕКЦИЯ ВИЗУАЛИЗАЦИЙ (V2.0):
-// 1. Спектр   — 3D-кристаллические призмы со скошенными гранями, алмазными пиками и отражением
-// 2. Party    — 3D кибер-клуб: перспективная сетка пола, 5 прожекторов, лазеры и звёздный стробоскоп
-// 3. 62 LED   — Винтажная Hi-Fi панель со стеклянными 3D-линзами (ровно 62 светодиода в рядах!)
-// 4. Пиксели  — 3D изометрические воксельные башни с парящими искрами и CRT-сканлайнами
-// 5. Волна    — 3D-ленты северного сияния (Aurora Silk) с вертикальными лучами и светящейся жилой
-// 6. Кольцо   — Квантовый реактор 360° с HUD-шкалой, жидкой плазменной короной и басовыми волнами
-// 7. LED-дека — Студийная OLED-матрица 24×12 со шкалой дБ и режимом живых искр
-// 8. Энергия  — Нейронная плеяда (Neural Plexus): 3 слоя звёзд с динамическими связями и импульсом
-// 9. Горизонт — Synthwave / Retrowave закат: полосатое неоновое солнце, 3D-трасса и двойной спектр
+// ПОЛНОСТЬЮ ПЕРЕСОБРАННЫЕ С НУЛЯ ВИЗУАЛИЗАЦИИ (V3.0):
+// 1. Спектр   — Двусторонний левитирующий плазменный спектр с огибающей волной и магнитными пиками
+// 2. Party    — Вращающийся 3D зеркальный диско-шар, клубные салюты и угловые стробо-пушки
+// 3. 62 LED   — Авиационная приборная панель на 62 стеклянных капсульных светодиода (строго 62 в рядах!)
+// 4. Пиксели  — Пиксельный ночной кибер-город: небоскрёбы с горящими окнами и цифровой дождь
+// 5. Волна    — 3D Двойная спираль ДНК звука с перекладинами частот и биолюминесценцией
+// 6. Кольцо   — Сакральный неоновый лотос-мандала 360° (3 встречно вращающихся яруса лепестков)
+// 7. LED-дека — Студийная консоль: два аналоговых стрелочных VU-метра (L/R) + OLED-матрица 24×12
+// 8. Энергия  — Спиральная галактика и аккреционный диск чёрной дыры с басовыми ударными волнами
 // =================================================================================================
 
-// 1. «Спектр» — 3D Crystal Prism Equalizer
+// 1. «Спектр» V3 — Двусторонний левитирующий плазменный спектр с плавной огибающей кривой
 internal fun DrawScope.drawBarsPro(a: FrequencyAnalyzer, p: VizPalette, large: Boolean) {
-    val count = if (large) min(a.bands, 34) else min(a.bands, 36)
-    val padX = if (large) size.width * 0.045f else 2f
+    val count = if (large) min(a.bands, 32) else min(a.bands, 34)
+    val padX = if (large) size.width * 0.05f else 3f
     val usableW = (size.width - padX * 2f).coerceAtLeast(10f)
     val gap = usableW / count
-    val bw = (gap * 0.62f).coerceIn(2.2f, if (large) 14f else 6.5f)
-    val baseLineY = if (large) size.height * 0.80f else size.height * 0.92f
-    val maxH = baseLineY - (if (large) size.height * 0.12f else 5f)
-    val bevelH = if (large) bw * 0.34f else 1.5f
+    val bw = (gap * 0.46f).coerceIn(2.0f, if (large) 10f else 5f)
+    val midY = size.height * 0.50f
+    val maxHalfH = size.height * (if (large) 0.40f else 0.44f)
 
-    if (large) {
-        // Едва заметная студийная сетка по уровням
-        for (g in 1..4) {
-            val gy = baseLineY - maxH * (g / 4f)
-            drawLine(
-                p.mid.copy(alpha = 0.06f),
-                Offset(padX, gy),
-                Offset(size.width - padX, gy),
-                strokeWidth = 1f,
-            )
-        }
-    }
-
-    // Светящаяся линия горизонта-зеркала
+    // Центральный лазерный экватор
     drawLine(
-        Brush.horizontalGradient(listOf(Color.Transparent, p.bright.copy(alpha = 0.42f), Color.Transparent)),
-        Offset(padX, baseLineY),
-        Offset(size.width - padX, baseLineY),
-        strokeWidth = if (large) 1.6f else 1f,
+        Brush.horizontalGradient(listOf(Color.Transparent, p.bright.copy(alpha = 0.65f), Color.White.copy(alpha = 0.7f), p.bright.copy(alpha = 0.65f), Color.Transparent)),
+        Offset(padX, midY),
+        Offset(size.width - padX, midY),
+        strokeWidth = if (large) 1.8f else 1.0f,
     )
 
-    val capPath = a.pathMain
+    // Огибающая верхняя и нижняя плазменная вуаль в большом режиме
+    val topEnv = a.pathMain
+    val botEnv = a.pathFill
+    topEnv.reset()
+    botEnv.reset()
+
     for (i in 0 until count) {
         val srcIdx = ((i.toFloat() / count) * a.bands).toInt().coerceIn(0, a.bands - 1)
         val v = a.levels[srcIdx]
         val pk = a.peaks[srcIdx]
         val frac = i.toFloat() / max(1, count - 1)
-        val freqCol = p.freq(frac)
-        val x = padX + i * gap + (gap - bw) * 0.5f
-        val cx = x + bw * 0.5f
-        val h = (v * maxH).coerceAtLeast(if (large) 2.5f else 1.5f)
-        val topY = baseLineY - h
+        val cx = padX + i * gap + gap * 0.5f
+        val upH = (v * maxHalfH).coerceAtLeast(if (large) 3f else 1.8f)
+        val dnH = upH * (if (large) 0.78f else 0.65f)
+        val col = p.freq(frac)
+        val hotCol = lerp(col, Color.White, v * 0.55f)
 
-        // 1) Свечение у вершины призмы
-        if (large && v > 0.16f) {
-            val glowR = bw * (1.7f + v * 1.1f)
+        if (i == 0) {
+            topEnv.moveTo(cx, midY - upH)
+            botEnv.moveTo(cx, midY + dnH)
+        } else {
+            topEnv.lineTo(cx, midY - upH)
+            botEnv.lineTo(cx, midY + dnH)
+        }
+
+        // Ореол свечения вдоль столбика
+        if (large && v > 0.14f) {
             drawCircle(
-                Brush.radialGradient(
-                    listOf(lerp(freqCol, p.peak, 0.35f).copy(alpha = 0.14f + v * 0.22f), Color.Transparent),
-                    Offset(cx, topY),
-                    glowR,
-                ),
-                glowR,
-                Offset(cx, topY),
+                Brush.radialGradient(listOf(col.copy(alpha = 0.20f + v * 0.22f), Color.Transparent), Offset(cx, midY - upH), bw * 2.2f),
+                bw * 2.2f,
+                Offset(cx, midY - upH),
             )
         }
 
-        // 2) Левая грань кристалла (более светлая)
-        val halfW = bw * 0.5f
-        drawRect(
-            Brush.verticalGradient(
-                listOf(lerp(freqCol, p.peak, 0.32f * v), freqCol.copy(alpha = 0.85f), p.deep.copy(alpha = 0.42f)),
-                startY = topY,
-                endY = baseLineY,
-            ),
-            Offset(x, topY),
-            Size(halfW, h),
+        // Верхняя плазменная капсула
+        drawRoundRect(
+            Brush.verticalGradient(listOf(hotCol, col, p.deep.copy(alpha = 0.55f)), midY - upH, midY),
+            Offset(cx - bw * 0.5f, midY - upH),
+            Size(bw, upH - 1.5f),
+            CornerRadius(bw * 0.5f),
         )
-        // Правая грань кристалла (слегка притенённая для 3D-объёма)
-        drawRect(
-            Brush.verticalGradient(
-                listOf(freqCol.copy(alpha = 0.92f), p.deep.copy(alpha = 0.68f), p.deep.copy(alpha = 0.28f)),
-                startY = topY,
-                endY = baseLineY,
-            ),
-            Offset(cx, topY),
-            Size(halfW, h),
+        // Нижняя зеркальная плазменная капсула
+        drawRoundRect(
+            Brush.verticalGradient(listOf(p.deep.copy(alpha = 0.55f), col.copy(alpha = 0.72f), hotCol.copy(alpha = 0.65f)), midY, midY + dnH),
+            Offset(cx - bw * 0.5f, midY + 1.5f),
+            Size(bw, dnH),
+            CornerRadius(bw * 0.5f),
         )
 
-        // 3) Скошенная верхняя грань-ромб (3D крышка призмы)
-        if (large && v > 0.04f) {
-            capPath.reset()
-            capPath.moveTo(x, topY)
-            capPath.lineTo(cx, topY - bevelH)
-            capPath.lineTo(x + bw, topY)
-            capPath.lineTo(cx, topY + bevelH * 0.55f)
-            capPath.close()
-            drawPath(capPath, lerp(freqCol, Color.White, 0.52f + v * 0.32f))
-        } else if (v > 0.05f) {
-            drawRect(lerp(freqCol, p.peak, 0.55f), Offset(x, topY), Size(bw, 1.8f))
-        }
-
-        // 4) Парящий алмазный пик (peak gem)
-        if (pk > 0.04f) {
-            val py = (baseLineY - pk * maxH - (if (large) bevelH + 6f else 3f)).coerceAtLeast(3f)
-            val gemCol = lerp(freqCol, Color.White, 0.72f).copy(alpha = 0.55f + pk * 0.42f)
+        // Парящие магнитные точки-пики сверху и снизу
+        if (pk > 0.05f) {
+            val pyUp = (midY - pk * maxHalfH - (if (large) 7f else 3f)).coerceAtLeast(3f)
+            val dotR = (bw * 0.42f).coerceIn(1.5f, 3.6f)
+            drawCircle(Color.White.copy(alpha = 0.75f + pk * 0.25f), dotR, Offset(cx, pyUp))
             if (large) {
-                val r = (bw * 0.34f).coerceIn(2.2f, 4.4f)
-                capPath.reset()
-                capPath.moveTo(cx, py - r)
-                capPath.lineTo(cx + r, py)
-                capPath.lineTo(cx, py + r)
-                capPath.lineTo(cx - r, py)
-                capPath.close()
-                drawPath(capPath, gemCol)
-            } else {
-                drawLine(gemCol, Offset(x, py), Offset(x + bw, py), strokeWidth = 1.5f, cap = StrokeCap.Round)
-            }
-        }
-
-        // 5) Зеркальное отражение внизу
-        if (large && v > 0.04f) {
-            val reflH = (h * 0.28f).coerceAtMost(size.height - baseLineY - 3f)
-            if (reflH > 1.5f) {
-                drawRect(
-                    Brush.verticalGradient(
-                        listOf(freqCol.copy(alpha = 0.28f * v), Color.Transparent),
-                        startY = baseLineY + 1.5f,
-                        endY = baseLineY + 1.5f + reflH,
-                    ),
-                    Offset(x, baseLineY + 1.5f),
-                    Size(bw, reflH),
-                )
+                val pyDn = (midY + pk * maxHalfH * 0.78f + 7f).coerceAtMost(size.height - 3f)
+                drawCircle(col.copy(alpha = 0.55f + pk * 0.35f), dotR * 0.8f, Offset(cx, pyDn))
             }
         }
     }
+
+    if (large) {
+        drawPath(topEnv, p.peak.copy(alpha = 0.30f + a.energy * 0.25f), style = Stroke(1.6f, cap = StrokeCap.Round))
+        drawPath(botEnv, p.bright.copy(alpha = 0.20f + a.energy * 0.18f), style = Stroke(1.3f, cap = StrokeCap.Round))
+    }
 }
 
-// 2. «Party» — 3D Cyber-Club Laser Arena (перспективный пол, 5 прожекторов, лазерный веер и звёздный стробоскоп)
+// 2. «Party» V3 — 3D Вращающийся зеркальный диско-шар + Клубные фейерверки и стробо-пушки
 internal fun DrawScope.drawPartyPro(a: FrequencyAnalyzer, p: VizPalette, large: Boolean) {
     val w = size.width
     val h = size.height
     val cx = w * 0.5f
-    val horizonY = if (large) h * 0.64f else h * 0.74f
 
-    val colA = Color.hsv(a.partyHue % 360f, 0.86f, 1f)
-    val colB = Color.hsv((a.partyHue + 128f) % 360f, 0.82f, 1f)
-    val colC = Color.hsv((a.partyHue + 240f) % 360f, 0.78f, 1f)
+    val colA = Color.hsv(a.partyHue % 360f, 0.90f, 1f)
+    val colB = Color.hsv((a.partyHue + 115f) % 360f, 0.88f, 1f)
+    val colC = Color.hsv((a.partyHue + 230f) % 360f, 0.85f, 1f)
 
-    // 1) Клубная вспышка при ударе баса
+    if (!large) {
+        // Компактная вечеринка: 2 встречных луча + россыпь неоновых вспышек
+        for (i in 0..11) {
+            val lv = a.levels[(i * a.bands / 12).coerceIn(0, a.bands - 1)]
+            val x = (i + 0.5f) * (w / 12f)
+            val y = h * 0.5f + sin(a.phase * 3f + i * 0.9f) * h * 0.28f
+            val col = when (i % 3) { 0 -> colA; 1 -> colB; else -> colC }
+            drawCircle(col.copy(alpha = 0.25f + lv * 0.75f), 2.5f + lv * 6.5f, Offset(x, y))
+        }
+        return
+    }
+
+    // 1. Вспышка зала при ударе баса
     if (a.strobeFlash > 0.04f) {
         drawRect(
             Brush.radialGradient(
-                listOf(Color.White.copy(alpha = a.strobeFlash * 0.28f), colA.copy(alpha = a.strobeFlash * 0.14f), Color.Transparent),
-                Offset(cx, horizonY * 0.55f),
+                listOf(Color.White.copy(alpha = a.strobeFlash * 0.26f), colA.copy(alpha = a.strobeFlash * 0.14f), Color.Transparent),
+                Offset(cx, h * 0.36f),
                 max(w, h) * 0.85f,
             ),
         )
     }
 
-    // 2) 3D перспективный танцпол (бегущая сетка навстречу зрителю)
-    if (large) {
-        drawRect(
-            Brush.verticalGradient(
-                listOf(colB.copy(alpha = 0.14f + a.bass * 0.14f), Color(0xFF04060E)),
-                startY = horizonY,
-                endY = h,
-            ),
-            Offset(0f, horizonY),
-            Size(w, h - horizonY),
-        )
-        // Радиальные направляющие пола
-        val cols = 10
-        for (i in -cols..cols) {
-            val botX = cx + i * (w * 0.13f)
-            drawLine(
-                colA.copy(alpha = 0.14f + a.bassPulse * 0.16f),
-                Offset(cx + i * (w * 0.015f), horizonY),
-                Offset(botX, h),
-                strokeWidth = 1.1f,
-            )
-        }
-        // Бегущие горизонтальные линии пола
-        val scroll = (a.phase * 0.65f) % 1f
-        for (r in 0..6) {
-            val t = ((r + scroll) / 7f).pow(1.9f)
-            val gy = horizonY + t * (h - horizonY)
-            drawLine(
-                lerp(colA, colB, t).copy(alpha = (0.08f + t * 0.28f) * (0.65f + a.energy * 0.55f)),
-                Offset(0f, gy),
-                Offset(w, gy),
-                strokeWidth = 1f + t * 1.4f,
-            )
-        }
-    }
-
-    // 3) Ферма прожекторов сверху + 5 объёмных качающихся лучей
-    val beamCount = if (large) 5 else 4
+    // 2. Угловые стробо-пушки снизу слева и справа (лучи пересекаются вверху)
     val beamPath = a.pathMain
-    for (i in 0 until beamCount) {
-        val frac = (i + 0.5f) / beamCount
-        val srcX = w * (0.08f + frac * 0.84f)
-        val srcY = if (large) h * 0.04f else 1f
-        val swing = sin(a.phase * (1.1f + i * 0.27f) + i * 1.4f) * (w * 0.36f)
-        val targetX = (srcX + swing).coerceIn(-w * 0.1f, w * 1.1f)
-        val targetY = if (large) h * 0.96f else h
-        val bCol = when (i % 3) {
-            0 -> colA
-            1 -> colB
-            else -> colC
+    for (side in listOf(-1f, 1f)) {
+        val origin = Offset(if (side < 0) w * 0.06f else w * 0.94f, h * 0.96f)
+        for (k in 0..1) {
+            val sweep = sin(a.phase * (1.5f + k * 0.6f) + side * 1.2f) * w * 0.28f
+            val tipX = cx + sweep + (k - 0.5f) * w * 0.18f
+            val bCol = if ((side < 0) xor (k == 0)) colA else colB
+            val alpha = (0.10f + a.energy * 0.18f + a.strobeFlash * 0.12f).coerceIn(0.06f, 0.34f)
+            beamPath.reset()
+            beamPath.moveTo(origin.x - 4f, origin.y)
+            beamPath.lineTo(origin.x + 4f, origin.y)
+            beamPath.lineTo(tipX + w * 0.11f, 0f)
+            beamPath.lineTo(tipX - w * 0.11f, 0f)
+            beamPath.close()
+            drawPath(beamPath, Brush.verticalGradient(listOf(Color.Transparent, bCol.copy(alpha = alpha * 0.5f), bCol.copy(alpha = alpha * 1.3f)), 0f, h))
         }
-        val spread = (if (large) w * 0.12f else w * 0.16f) * (0.65f + a.energy * 0.7f)
-        val alpha = (0.10f + a.energy * 0.17f + a.strobeFlash * 0.12f).coerceIn(0.05f, 0.36f)
-
-        beamPath.reset()
-        beamPath.moveTo(srcX - 4f, srcY)
-        beamPath.lineTo(srcX + 4f, srcY)
-        beamPath.lineTo(targetX + spread, targetY)
-        beamPath.lineTo(targetX - spread, targetY)
-        beamPath.close()
-        drawPath(
-            beamPath,
-            Brush.verticalGradient(
-                listOf(bCol.copy(alpha = alpha * 1.45f), bCol.copy(alpha = alpha * 0.4f), Color.Transparent),
-                startY = srcY,
-                endY = targetY,
-            ),
-        )
-        // Головка прожектора
-        drawCircle(bCol.copy(alpha = 0.85f), if (large) 4.5f else 2.5f, Offset(srcX, srcY + 3f))
-        drawCircle(Color.White.copy(alpha = 0.8f + a.strobeFlash * 0.2f), if (large) 2.2f else 1.2f, Offset(srcX, srcY + 3f))
     }
 
-    // 4) Лазерный веер из центра сцены (реагирует на высокие и середину)
-    val laserOrigin = Offset(cx, horizonY - (if (large) 10f else 2f))
-    val laserCount = if (large) 12 else 8
-    val sweepAngle = sin(a.phase * 1.6f) * 0.45f
-    for (k in 0 until laserCount) {
-        val bandIdx = (k * a.bands / laserCount).coerceIn(0, a.bands - 1)
-        val lv = a.levels[bandIdx]
-        if (lv < 0.08f) continue
-        val ang = -PI.toFloat() * 0.92f + (k.toFloat() / (laserCount - 1)) * PI.toFloat() * 0.84f + sweepAngle
-        val len = max(w, h) * (0.45f + lv * 0.65f)
-        val ex = laserOrigin.x + cos(ang) * len
-        val ey = laserOrigin.y + sin(ang) * len
-        val lCol = if (k % 2 == 0) colA else colB
-        drawLine(
-            Brush.linearGradient(listOf(Color.White.copy(alpha = 0.7f * lv), lCol.copy(alpha = 0.55f * lv), Color.Transparent), laserOrigin, Offset(ex, ey)),
-            laserOrigin,
-            Offset(ex, ey),
-            strokeWidth = if (large) 1.5f + lv * 2f else 1.2f,
-            cap = StrokeCap.Round,
-        )
+    // 3. Зеркальные «зайчики» от диско-шара, бегущие по стенам клуба
+    val speckCount = 34
+    for (s in 0 until speckCount) {
+        val ang = s * 0.72f + a.phase * (0.45f + (s % 3) * 0.12f)
+        val band = a.levels[(s * a.bands / speckCount).coerceIn(0, a.bands - 1)]
+        val sx = ((cx + cos(ang) * w * (0.28f + (s % 5) * 0.11f)) % w + w) % w
+        val sy = h * (0.16f + (s % 7) * 0.115f) + sin(ang * 1.3f) * h * 0.05f
+        val sc = when (s % 3) { 0 -> colA; 1 -> colB; else -> colC }
+        val r = 1.8f + band * 4.2f + a.strobeFlash * 2f
+        drawCircle(sc.copy(alpha = 0.25f + band * 0.65f), r * 2.1f, Offset(sx, sy))
+        drawCircle(Color.White.copy(alpha = 0.5f + band * 0.5f), r * 0.6f, Offset(sx, sy))
     }
 
-    // 5) Центральный басовый стробоскоп-звезда + кольцевой спектр на горизонте
-    val coreR = (if (large) min(w, h) * 0.10f else h * 0.28f) * (0.75f + a.bassPulse * 0.65f + a.strobeFlash * 0.45f)
+    // 4. Клубные салюты-вспышки по бокам на ударах баса и снейра
+    val fwCenters = listOf(Offset(w * 0.20f, h * 0.34f), Offset(w * 0.80f, h * 0.38f))
+    fwCenters.forEachIndexed { idx, fc ->
+        val prog = ((a.phase * 0.85f + idx * 0.5f) % 1f)
+        val rays = 14
+        val fCol = if (idx == 0) colB else colC
+        val maxR = min(w, h) * (0.14f + a.bassPulse * 0.12f)
+        val alpha = (1f - prog) * (0.22f + a.energy * 0.68f)
+        for (r in 0 until rays) {
+            val ang = (r.toFloat() / rays) * 2f * PI.toFloat() + idx * 0.3f
+            val r0 = maxR * (prog * 0.55f)
+            val r1 = maxR * prog
+            drawLine(
+                fCol.copy(alpha = alpha),
+                Offset(fc.x + cos(ang) * r0, fc.y + sin(ang) * r0),
+                Offset(fc.x + cos(ang) * r1, fc.y + sin(ang) * r1),
+                strokeWidth = 2.0f,
+                cap = StrokeCap.Round,
+            )
+            drawCircle(Color.White.copy(alpha = alpha), 1.8f, Offset(fc.x + cos(ang) * r1, fc.y + sin(ang) * r1))
+        }
+    }
+
+    // 5. Главный 3D ВРАЩАЮЩИЙСЯ ЗЕРКАЛЬНЫЙ ДИСКО-ШАР сверху по центру!
+    val ballR = min(w, h) * (0.175f + a.bassPulse * 0.022f)
+    val ballCenter = Offset(cx, h * 0.30f)
+    // Трос подвеса
+    drawLine(Color(0xFF94A3B8), Offset(cx, 0f), Offset(cx, ballCenter.y - ballR), strokeWidth = 2.6f)
+    // Ореол вокруг диско-шара
+    drawCircle(
+        Brush.radialGradient(listOf(colA.copy(alpha = 0.38f + a.strobeFlash * 0.28f), Color.Transparent), ballCenter, ballR * 2.1f),
+        ballR * 2.1f,
+        ballCenter,
+    )
+    // Сфера шара
     drawCircle(
         Brush.radialGradient(
-            listOf(Color.White.copy(alpha = 0.85f * (0.3f + a.bassPulse * 0.7f)), colA.copy(alpha = 0.45f), Color.Transparent),
-            laserOrigin,
-            coreR * 2.4f,
+            listOf(Color(0xFFF8FAFC), Color(0xFF64748B), Color(0xFF0F172A)),
+            Offset(ballCenter.x - ballR * 0.25f, ballCenter.y - ballR * 0.25f),
+            ballR * 1.25f,
         ),
-        coreR * 2.4f,
-        laserOrigin,
+        ballR,
+        ballCenter,
     )
-    if (a.strobeFlash > 0.18f && large) {
-        val rayL = coreR * 3.8f
-        drawLine(Color.White.copy(alpha = a.strobeFlash * 0.85f), Offset(laserOrigin.x - rayL, laserOrigin.y), Offset(laserOrigin.x + rayL, laserOrigin.y), strokeWidth = 2.2f)
-        drawLine(Color.White.copy(alpha = a.strobeFlash * 0.85f), Offset(laserOrigin.x, laserOrigin.y - rayL * 0.6f), Offset(laserOrigin.x, laserOrigin.y + rayL * 0.6f), strokeWidth = 2.2f)
+    // Вращающиеся зеркальные плитки на поверхности 3D-сферы
+    val latRows = 7
+    val lonCols = 12
+    val spin = a.phase * 1.15f
+    for (r in 1 until latRows) {
+        val lat = -PI.toFloat() * 0.44f + (r.toFloat() / latRows) * PI.toFloat() * 0.88f
+        val ringR = cos(lat) * ballR
+        val py = ballCenter.y + sin(lat) * ballR
+        val tileH = (ballR * 0.22f) * cos(lat).coerceAtLeast(0.35f)
+        for (c in 0 until lonCols) {
+            val lon = (c.toFloat() / lonCols) * 2f * PI.toFloat() + spin
+            if (cos(lon) < -0.15f) continue // обратная сторона шара
+            val px = ballCenter.x + sin(lon) * ringR
+            val depth = ((cos(lon) + 0.15f) / 1.15f).coerceIn(0f, 1f)
+            val tileW = (ballR * 0.21f) * depth
+            val shimmer = (0.5f + 0.5f * sin(lon * 3f + r * 1.7f + a.phase * 4f))
+            val tCol = when {
+                shimmer > 0.82f -> Color.White
+                (r + c) % 3 == 0 -> lerp(Color(0xFFCBD5E1), colA, 0.35f + a.energy * 0.45f)
+                (r + c) % 3 == 1 -> lerp(Color(0xFF94A3B8), colB, 0.35f + a.energy * 0.45f)
+                else -> Color(0xFFE2E8F0)
+            }
+            drawRect(tCol.copy(alpha = 0.45f + depth * 0.55f), Offset(px - tileW * 0.5f, py - tileH * 0.5f), Size(tileW, tileH))
+        }
     }
+    drawCircle(Color.White.copy(alpha = 0.45f), ballR, ballCenter, style = Stroke(1.6f))
 
-    // Мини-эквалайзер на линии горизонта
-    val bars = if (large) 26 else 22
-    val bw = (w * 0.82f) / bars
-    val startX = w * 0.09f
+    // 6. Нижний неоновый пульсирующий танцпол-эквалайзер
+    val bars = 24
+    val step = (w * 0.88f) / bars
+    val x0 = w * 0.06f
+    val baseY = h * 0.94f
     for (i in 0 until bars) {
         val v = a.levels[(i * a.bands / bars).coerceIn(0, a.bands - 1)]
-        val bh = v * (if (large) h * 0.22f else h * 0.55f)
-        if (bh < 1.5f) continue
-        val col = lerp(colA, colB, i.toFloat() / bars)
-        drawLine(
-            col.copy(alpha = 0.75f),
-            Offset(startX + i * bw + bw * 0.5f, horizonY),
-            Offset(startX + i * bw + bw * 0.5f, horizonY - bh),
-            strokeWidth = (bw * 0.48f).coerceIn(1.5f, 5f),
-            cap = StrokeCap.Round,
+        val bh = v * h * 0.28f
+        val col = lerp(colA, colC, i.toFloat() / bars)
+        drawRoundRect(
+            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.9f), col, col.copy(alpha = 0.15f)), baseY - bh, baseY),
+            Offset(x0 + i * step + 2f, baseY - bh),
+            Size((step - 4f).coerceAtLeast(2f), bh.coerceAtLeast(2f)),
+            CornerRadius(4f),
         )
     }
 }
 
-// 3. «62 LED» — Винтажная Hi-Fi панель со стеклянными 3D-линзами (СТРОГО 62 светодиода в рядах!)
+// 3. «62 LED» V3 — Авиационная/приборная панель со стеклянными капсульными светодиодами (СТРОГО 62 в рядах!)
 internal fun DrawScope.draw62LedsPro(a: FrequencyAnalyzer, p: VizPalette, large: Boolean) {
-    // 12 + 13 + 12 + 13 + 12 = 62 (large) | 31 + 31 = 62 (compact)
+    // Строго 62 LED в рядах: 12 + 13 + 12 + 13 + 12 = 62 (large), 31 + 31 = 62 (compact)
     val rows = if (large) intArrayOf(12, 13, 12, 13, 12) else intArrayOf(31, 31)
     val padX = if (large) size.width * 0.055f else 5f
-    val padY = if (large) size.height * 0.13f else 5f
+    val padY = if (large) size.height * 0.11f else 4f
     val usableW = (size.width - padX * 2f).coerceAtLeast(10f)
     val usableH = (size.height - padY * 2f).coerceAtLeast(10f)
     val rowH = usableH / rows.size
     val maxCols = rows.max()
     val cellW = usableW / maxCols
-    val r = (min(cellW, rowH) * (if (large) 0.34f else 0.39f)).coerceIn(2.0f, if (large) 12.5f else 5.2f)
 
-    // Металлическая рамка Hi-Fi консоли в большом режиме
+    // Корпус приборного блока с металлическими заклёпками
     if (large) {
         drawRoundRect(
-            Brush.verticalGradient(listOf(Color(0xFF141B29), Color(0xFF0A0E17), Color(0xFF121826))),
+            Brush.verticalGradient(listOf(Color(0xFF1A202E), Color(0xFF0C101A), Color(0xFF151C2B))),
             Offset(padX - 10f, padY - 12f),
             Size(usableW + 20f, usableH + 24f),
-            CornerRadius(14f),
+            CornerRadius(16f),
         )
         drawRoundRect(
-            Color(0xFF2B364C).copy(alpha = 0.7f),
+            Color(0xFF334155),
             Offset(padX - 10f, padY - 12f),
             Size(usableW + 20f, usableH + 24f),
-            CornerRadius(14f),
-            style = Stroke(1.5f),
+            CornerRadius(16f),
+            style = Stroke(1.8f),
         )
+        // 4 угловых винта-заклёпки
+        for (rx in listOf(padX - 2f, size.width - padX + 2f)) {
+            for (ry in listOf(padY - 4f, size.height - padY + 4f)) {
+                drawCircle(Color(0xFF475569), 3.4f, Offset(rx, ry))
+                drawCircle(Color(0xFF0F172A), 1.4f, Offset(rx, ry))
+            }
+        }
     }
 
     var idx = 0
@@ -351,302 +312,239 @@ internal fun DrawScope.draw62LedsPro(a: FrequencyAnalyzer, p: VizPalette, large:
         val startX = padX + (usableW - rowW) * 0.5f
         val cy = padY + rowIdx * rowH + rowH * 0.5f
 
-        if (large) {
-            drawLine(
-                Color(0xFF1E293B).copy(alpha = 0.65f),
-                Offset(startX, cy),
-                Offset(startX + rowW, cy),
-                strokeWidth = 1.4f,
-            )
-        }
+        val capW = (cellW * (if (large) 0.56f else 0.64f)).coerceIn(2.6f, if (large) 14f else 5.5f)
+        val capH = (rowH * (if (large) 0.62f else 0.72f)).coerceIn(4.5f, if (large) 26f else 11f)
+        val cr = CornerRadius(capW * 0.48f)
 
         for (col in 0 until colsInRow) {
             val ledIdx = idx.coerceAtMost(61)
             val v = a.leds62[ledIdx]
             val ag = a.ledAfterglow62[ledIdx]
-            val pk = a.ledPeaks62[ledIdx]
-            val lit = max(v, ag * 0.85f)
+            val lit = max(v, ag * 0.82f)
             val cx = startX + col * cellW + cellW * 0.5f
-            val center = Offset(cx, cy)
-
-            // Классическая Hi-Fi VU-палитра: изумруд -> бирюза -> янтарь -> рубин на пике
             val posFrac = col.toFloat() / max(1, colsInRow - 1)
+
+            // Новая цветовая шкала V3: сапфир -> небесный -> тёплый янтарь -> неоновый коралл
             val ledCol = when {
-                posFrac < 0.50f -> lerp(Color(0xFF10B981), Color(0xFF06B6D4), posFrac / 0.50f)
-                posFrac < 0.78f -> lerp(Color(0xFF38BDF8), Color(0xFFF59E0B), (posFrac - 0.50f) / 0.28f)
-                else -> lerp(Color(0xFFF59E0B), Color(0xFFEF4444), (posFrac - 0.78f) / 0.22f)
+                posFrac < 0.35f -> lerp(Color(0xFF3B82F6), Color(0xFF22D3EE), posFrac / 0.35f)
+                posFrac < 0.72f -> lerp(Color(0xFF22D3EE), Color(0xFFFBBF24), (posFrac - 0.35f) / 0.37f)
+                else -> lerp(Color(0xFFFBBF24), Color(0xFFF43F5E), (posFrac - 0.72f) / 0.28f)
             }
 
-            // 1) Тёмный металлический ободок гнезда светодиода
-            drawCircle(Color(0xFF070A12), r * 1.18f, center)
-            drawCircle(Color(0xFF283449).copy(alpha = 0.85f), r * 1.16f, center, style = Stroke(if (large) 1.3f else 0.7f))
+            // Глубокий паз под капсулу
+            drawRoundRect(
+                Color(0xFF070A11),
+                Offset(cx - capW * 0.5f - 1f, cy - capH * 0.5f - 1f),
+                Size(capW + 2f, capH + 2f),
+                cr,
+            )
 
-            // 2) Ореол свечения линзы
-            if (lit > 0.08f) {
-                val glowR = r * (if (large) 2.5f else 1.9f)
+            // Свечение активной стеклянной капсулы
+            if (lit > 0.08f && large) {
                 drawCircle(
-                    Brush.radialGradient(
-                        listOf(ledCol.copy(alpha = lit * 0.42f), Color.Transparent),
-                        center,
-                        glowR,
-                    ),
-                    glowR,
-                    center,
+                    Brush.radialGradient(listOf(ledCol.copy(alpha = lit * 0.38f), Color.Transparent), Offset(cx, cy), capH * 0.95f),
+                    capH * 0.95f,
+                    Offset(cx, cy),
                 )
             }
 
-            // 3) Тело 3D-линзы
-            val bodyCol = if (lit > 0.06f) lerp(ledCol.copy(alpha = 0.22f), ledCol, lit) else Color(0xFF172031)
-            drawCircle(bodyCol, r, center)
+            // Тело вертикальной стеклянной капсулы
+            val fillCol = if (lit > 0.06f) lerp(ledCol.copy(alpha = 0.24f), ledCol, lit) else Color(0xFF172133)
+            drawRoundRect(fillCol, Offset(cx - capW * 0.5f, cy - capH * 0.5f), Size(capW, capH), cr)
 
-            // 4) Внутренний светящийся филамент + стеклянный блик сверху слева
+            // Внутренняя светящаяся нить накала и стеклянный блик
             if (lit > 0.14f) {
-                drawCircle(lerp(ledCol, Color.White, 0.72f).copy(alpha = lit * 0.92f), r * 0.46f, center)
+                drawRoundRect(
+                    lerp(ledCol, Color.White, 0.72f).copy(alpha = lit * 0.92f),
+                    Offset(cx - capW * 0.22f, cy - capH * 0.36f),
+                    Size(capW * 0.44f, capH * 0.72f),
+                    CornerRadius(capW * 0.25f),
+                )
             }
             if (large) {
-                drawCircle(
-                    Color.White.copy(alpha = 0.18f + lit * 0.45f),
-                    r * 0.22f,
-                    Offset(cx - r * 0.30f, cy - r * 0.30f),
+                drawLine(
+                    Color.White.copy(alpha = 0.22f + lit * 0.45f),
+                    Offset(cx - capW * 0.25f, cy - capH * 0.34f),
+                    Offset(cx - capW * 0.25f, cy + capH * 0.20f),
+                    strokeWidth = 1.1f,
+                    cap = StrokeCap.Round,
                 )
-            }
-            if (pk > 0.55f && lit < 0.25f) {
-                drawCircle(ledCol.copy(alpha = pk * 0.45f), r * 0.8f, center, style = Stroke(1.1f))
             }
             idx++
         }
     }
 }
 
-// 4. «Пиксели» — 3D Isometric Voxel Towers + Neon Spark Voxels
+// 4. «Пиксели» V3 — Пиксельный ночной кибер-город (небоскрёбы с окнами-частотами + цифровой дождь!)
 internal fun DrawScope.drawPixelsPro(a: FrequencyAnalyzer, p: VizPalette, large: Boolean) {
-    val cols = if (large) 16 else 24
-    val rows = if (large) 14 else 6
-    val padX = if (large) size.width * 0.055f else 3f
-    val padY = if (large) size.height * 0.10f else 3f
-    val usableW = (size.width - padX * 2f).coerceAtLeast(10f)
-    val usableH = (size.height - padY * 2f).coerceAtLeast(10f)
-    val cellW = usableW / cols
-    val cellH = usableH / rows
-    val bw = (cellW * 0.76f).coerceAtLeast(2.2f)
-    val bh = (cellH * 0.68f).coerceAtLeast(2.0f)
-    val iso = if (large) min(bw * 0.22f, bh * 0.38f) else 0f
-    val path = a.pathMain
+    val w = size.width
+    val h = size.height
+    val buildings = if (large) 12 else 18
+    val padX = if (large) w * 0.04f else 2f
+    val bStep = (w - padX * 2f) / buildings
+    val groundY = if (large) h * 0.92f else h * 0.96f
 
-    for (c in 0 until cols) {
-        val bandIdx = (c * a.bands / cols).coerceIn(0, a.bands - 1)
-        val v = a.levels[bandIdx]
-        val pk = a.peaks[bandIdx]
-        val litRows = (v * rows + 0.25f).toInt().coerceIn(0, rows)
-        val peakRow = (pk * rows).toInt().coerceIn(0, rows - 1)
-        val baseCol = p.freq(c.toFloat() / max(1, cols - 1))
-        val x = padX + c * cellW + (cellW - bw) * 0.5f
-
-        for (r in 0 until rows) {
-            val y = padY + (rows - 1 - r) * cellH + (cellH - bh) * 0.5f
-            val isLit = r < litRows
-            val isPeak = pk > 0.05f && r == peakRow && !isLit
-
-            if (!isLit && !isPeak) {
-                if (large) {
-                    drawRect(Color(0xFF101726).copy(alpha = 0.55f), Offset(x, y), Size(bw, bh))
+    // 1. Ночное пиксельное небо + цифровой дождь (падающие зелёно-циановые пиксели)
+    if (large) {
+        drawRect(
+            Brush.verticalGradient(listOf(Color(0xFF040712), Color(0xFF0D132B), Color(0xFF170E2E)), 0f, groundY),
+            Offset.Zero,
+            Size(w, groundY),
+        )
+        // Пиксельная луна в правом верхнем углу
+        val moonX = w * 0.84f
+        val moonY = h * 0.16f
+        val px = 4.5f
+        for (dx in -3..3) {
+            for (dy in -3..3) {
+                if (dx * dx + dy * dy <= 10) {
+                    drawRect(Color(0xFFFEF08A).copy(alpha = 0.82f), Offset(moonX + dx * px, moonY + dy * px), Size(px - 0.6f, px - 0.6f))
                 }
-                continue
-            }
-
-            val heightFrac = r.toFloat() / max(1, rows - 1)
-            val frontCol = if (isPeak) {
-                lerp(baseCol, Color.White, 0.72f)
-            } else {
-                lerp(baseCol, p.peak, heightFrac * 0.48f)
-            }
-
-            if (large && iso > 0.8f) {
-                // Верхняя изометрическая грань (самая светлая)
-                path.reset()
-                path.moveTo(x, y)
-                path.lineTo(x + iso, y - iso)
-                path.lineTo(x + bw + iso, y - iso)
-                path.lineTo(x + bw, y)
-                path.close()
-                drawPath(path, lerp(frontCol, Color.White, 0.42f))
-
-                // Правая изометрическая грань (теневая)
-                path.reset()
-                path.moveTo(x + bw, y)
-                path.lineTo(x + bw + iso, y - iso)
-                path.lineTo(x + bw + iso, y + bh - iso)
-                path.lineTo(x + bw, y + bh)
-                path.close()
-                drawPath(path, lerp(frontCol, Color.Black, 0.42f))
-            }
-
-            // Фронтальная грань вокселя
-            drawRect(frontCol, Offset(x, y), Size(bw, bh))
-            if (isLit && r == litRows - 1 && large) {
-                drawCircle(
-                    Brush.radialGradient(
-                        listOf(frontCol.copy(alpha = 0.30f), Color.Transparent),
-                        Offset(x + bw * 0.5f, y + bh * 0.3f),
-                        bw * 1.4f,
-                    ),
-                    bw * 1.4f,
-                    Offset(x + bw * 0.5f, y + bh * 0.3f),
-                )
             }
         }
-
-        // Вылетающий светящийся воксель-искра
-        val syNorm = a.sparkY[bandIdx]
-        if (syNorm > 0.04f && large) {
-            val sy = padY + (1f - syNorm.coerceIn(0f, 1f)) * usableH
-            val sq = (bw * 0.36f).coerceIn(2.5f, 5.5f)
-            drawRect(Color.White.copy(alpha = 0.85f), Offset(x + bw * 0.5f - sq * 0.5f, sy), Size(sq, sq))
+        // Падающие капли цифрового пиксельного дождя
+        for (d in 0..23) {
+            val rx = ((d * 67 + 11) % 100) / 100f * w
+            val ry = ((a.phase * (55f + (d % 4) * 24f) + d * 39f) % groundY)
+            val dCol = if (d % 2 == 0) Color(0xFF22D3EE) else p.bright
+            drawRect(dCol.copy(alpha = 0.55f), Offset(rx, ry), Size(3.5f, 3.5f))
+            drawRect(dCol.copy(alpha = 0.22f), Offset(rx, (ry - 6f).coerceAtLeast(0f)), Size(3.5f, 3.5f))
         }
     }
 
-    // Тонкие ретро CRT-линии в большом режиме
-    if (large) {
-        var sy = padY
-        while (sy < size.height - padY) {
-            drawLine(Color.Black.copy(alpha = 0.14f), Offset(0f, sy), Offset(size.width, sy), strokeWidth = 1f)
-            sy += 4.5f
+    // 2. Пиксельные небоскрёбы — высота и светящиеся окна реагируют на частотные полосы!
+    for (i in 0 until buildings) {
+        val bIdx = (i * a.bands / buildings).coerceIn(0, a.bands - 1)
+        val v = a.levels[bIdx]
+        val pk = a.peaks[bIdx]
+        val bw = (bStep * 0.84f).coerceAtLeast(6f)
+        val bx = padX + i * bStep + (bStep - bw) * 0.5f
+        val baseSeedH = 0.22f + ((i * 37 + 13) % 5) * 0.055f
+        val bh = (groundY * (baseSeedH + v * (if (large) 0.58f else 0.72f))).coerceIn(8f, groundY - 8f)
+        val topY = groundY - bh
+        val neonCol = p.freq(i.toFloat() / max(1, buildings - 1))
+
+        // Силуэт небоскрёба
+        drawRect(Color(0xFF0B1020), Offset(bx, topY), Size(bw, bh))
+        drawRect(neonCol.copy(alpha = 0.45f + v * 0.45f), Offset(bx, topY), Size(bw, bh), style = Stroke(if (large) 1.5f else 0.9f))
+        // Неоновая крыша + антенна с маячком на пиках
+        drawRect(lerp(neonCol, Color.White, v * 0.5f), Offset(bx, topY), Size(bw, if (large) 3f else 2f))
+        if (large && i % 2 == 0) {
+            val antH = 8f + pk * 14f
+            drawLine(neonCol.copy(alpha = 0.7f), Offset(bx + bw * 0.5f, topY), Offset(bx + bw * 0.5f, topY - antH), strokeWidth = 2f)
+            drawRect(Color(0xFFF43F5E).copy(alpha = 0.4f + pk * 0.6f), Offset(bx + bw * 0.5f - 2f, topY - antH - 2f), Size(4f, 4f))
         }
+
+        // Светящиеся пиксельные окна (3 колонки окон на каждом здании!)
+        val winCols = if (large) 3 else 2
+        val winW = (bw * 0.18f).coerceAtLeast(2f)
+        val winH = if (large) 4.2f else 2.2f
+        val stepY = if (large) 8.5f else 4.5f
+        var wy = groundY - stepY
+        var rowNum = 0
+        val litRows = ((bh / stepY) * (0.35f + v * 0.75f)).toInt()
+        while (wy > topY + 6f) {
+            for (wc in 0 until winCols) {
+                val wx = bx + (wc + 0.5f) * (bw / winCols) - winW * 0.5f
+                val isOn = rowNum <= litRows && ((i * 7 + rowNum * 3 + wc * 5) % 4 != 0 || v > 0.55f)
+                val wCol = if (isOn) {
+                    if ((rowNum + wc) % 3 == 0) Color(0xFFFDE047) else lerp(neonCol, Color.White, 0.35f)
+                } else {
+                    Color(0xFF172036)
+                }
+                drawRect(wCol, Offset(wx, wy), Size(winW, winH))
+            }
+            wy -= stepY
+            rowNum++
+        }
+    }
+
+    // Пиксельный асфальт и неоновые фары летающего пиксельного авто
+    if (large) {
+        drawRect(Color(0xFF060812), Offset(0f, groundY), Size(w, h - groundY))
+        val carX = ((a.phase * 140f) % (w + 60f)) - 30f
+        val carY = groundY + (h - groundY) * 0.45f
+        drawRect(Color(0xFFF43F5E), Offset(carX, carY), Size(14f, 4f))
+        drawRect(Color(0xFF22D3EE), Offset(w - carX, carY - 6f), Size(14f, 4f))
     }
 }
 
-// 5. «Волна» — Aurora Silk 3D Ribbons (5 интерферирующих шёлковых лент северного сияния)
+// 5. «Волна» V3 — 3D Двойная спираль ДНК звука (переплетающиеся нити + светящиеся перекладины частот)
 internal fun DrawScope.drawFlowingWave(a: FrequencyAnalyzer, p: VizPalette, large: Boolean) {
     val w = size.width
     val h = size.height
-    val midY = h * 0.52f
-    val len = a.streamLen
-    val ampBase = if (large) h * 0.34f else h * 0.40f
+    val midY = h * 0.50f
+    val amp = h * (if (large) 0.27f else 0.38f) * (0.65f + a.energy * 0.52f)
+    val steps = if (large) 42 else 28
+    val strandA = a.pathMain
+    val strandB = a.pathFill
+    strandA.reset()
+    strandB.reset()
 
-    // 1) Мягкие вертикальные столбы северного сияния в большом режиме
+    val colA = lerp(p.bright, Color(0xFF22D3EE), 0.45f)
+    val colB = lerp(p.mid, Color(0xFFF43F5E), 0.45f)
+
+    // 1. Перекладины ДНК (базовые пары, реагируют на спектр и сжимаются в 3D-перспективе!)
+    for (i in 0 until steps) {
+        val xf = i.toFloat() / (steps - 1)
+        val x = xf * w
+        val edge = sin(xf * PI).toFloat().pow(0.55f)
+        val bIdx = (xf * (a.bands - 1)).toInt().coerceIn(0, a.bands - 1)
+        val lv = a.levels[bIdx]
+        val theta = xf * 10.5f - a.phase * (2.6f + a.mid * 1.4f)
+        val waveMod = a.streamMain[(xf * (a.streamLen - 1)).toInt().coerceIn(0, a.streamLen - 1)] * (if (large) h * 0.08f else h * 0.05f)
+        val y1 = midY + waveMod + sin(theta) * amp * (0.72f + lv * 0.52f) * edge
+        val y2 = midY + waveMod + sin(theta + PI.toFloat()) * amp * (0.72f + lv * 0.52f) * edge
+
+        if (i == 0) {
+            strandA.moveTo(x, y1)
+            strandB.moveTo(x, y2)
+        } else {
+            strandA.lineTo(x, y1)
+            strandB.lineTo(x, y2)
+        }
+
+        // Рисуем перекладину на каждом 2-м шаге
+        if (i % 2 == 1 && abs(y1 - y2) > 4f) {
+            val depth = 0.45f + 0.55f * abs(cos(theta))
+            val rungCol = lerp(colA, colB, 0.5f + 0.5f * sin(theta))
+            drawLine(
+                rungCol.copy(alpha = (0.28f + lv * 0.55f) * depth * edge),
+                Offset(x, y1),
+                Offset(x, y2),
+                strokeWidth = if (large) 2.2f + lv * 2.0f else 1.3f,
+                cap = StrokeCap.Round,
+            )
+            // Светящиеся узлы-нуклеотиды на концах перекладины
+            val nodeR = (if (large) 3.4f else 1.8f) * (0.75f + lv * 0.65f) * edge
+            drawCircle(lerp(colA, Color.White, lv * 0.6f), nodeR, Offset(x, y1))
+            drawCircle(lerp(colB, Color.White, lv * 0.6f), nodeR, Offset(x, y2))
+        }
+    }
+
+    // 2. Две переплетающиеся неоновые нити ДНК со свечением
     if (large) {
-        val curtainCount = 18
-        val stepW = w / curtainCount
-        for (i in 0 until curtainCount) {
-            val sIdx = (i * len / curtainCount).coerceIn(0, len - 1)
-            val sv = abs(a.streamMain[sIdx])
-            if (sv < 0.06f) continue
-            val x = i * stepW + stepW * 0.5f
-            val col = p.freq(i.toFloat() / max(1, curtainCount - 1))
-            val rayH = h * (0.28f + sv * 0.45f)
-            drawRect(
-                Brush.verticalGradient(
-                    listOf(Color.Transparent, col.copy(alpha = sv * 0.16f), Color.Transparent),
-                    startY = midY - rayH * 0.65f,
-                    endY = midY + rayH * 0.35f,
-                ),
-                Offset(x - stepW * 0.45f, midY - rayH * 0.65f),
-                Size(stepW * 0.9f, rayH),
-            )
-        }
+        drawPath(strandA, colA.copy(alpha = 0.28f), style = Stroke(9f, cap = StrokeCap.Round))
+        drawPath(strandB, colB.copy(alpha = 0.28f), style = Stroke(9f, cap = StrokeCap.Round))
     }
-
-    // 2) 5 шёлковых лент с фазовым сдвигом и мягким затуханием к краям
-    val ribbonCount = if (large) 5 else 3
-    val samples = if (large) 76 else 52
-    val ribbonPath = a.pathMain
-    val fillPath = a.pathFill
-
-    for (r in 0 until ribbonCount) {
-        val depth = r.toFloat() / max(1, ribbonCount - 1) // 0 = дальняя, 1 = передняя яркая жила
-        val isCore = r == ribbonCount - 1
-        val freqShift = 0.7f + r * 0.32f
-        val yOffset = (r - ribbonCount * 0.5f) * (if (large) 8f else 2.2f)
-        val ampMul = (0.45f + depth * 0.62f) * (0.65f + a.energy * 0.55f)
-
-        ribbonPath.reset()
-        fillPath.reset()
-
-        for (i in 0 until samples) {
-            val xFrac = i.toFloat() / (samples - 1)
-            val x = xFrac * w
-            val edgeEnv = sin(xFrac * PI).toFloat().pow(0.75f)
-            val streamPos = (xFrac * (len - 2) + a.streamFrac).coerceIn(0f, (len - 2).toFloat())
-            val idx0 = streamPos.toInt()
-            val t = streamPos - idx0
-            val sig = a.streamMain[idx0] * (1f - t) + a.streamMain[idx0 + 1] * t
-            val harmonic = sin(xFrac * 9.5f * freqShift + a.phase * (1.4f + r * 0.35f) + r * 1.1f) * (0.14f + a.mid * 0.24f)
-            val y = midY + yOffset + (sig * 0.82f + harmonic) * ampBase * ampMul * edgeEnv
-
-            if (i == 0) {
-                ribbonPath.moveTo(x, y)
-                fillPath.moveTo(x, midY)
-                fillPath.lineTo(x, y)
-            } else {
-                ribbonPath.lineTo(x, y)
-                fillPath.lineTo(x, y)
-            }
-        }
-        fillPath.lineTo(w, midY)
-        fillPath.close()
-
-        val ribbonCol = when {
-            isCore -> lerp(p.bright, Color.White, 0.55f)
-            r == 0 -> p.deep
-            r == 1 -> p.mid
-            else -> p.bright
-        }
-
-        // Полупрозрачная шёлковая вуаль под лентой
-        if (r == ribbonCount - 2 || isCore) {
-            drawPath(
-                fillPath,
-                Brush.verticalGradient(
-                    listOf(ribbonCol.copy(alpha = if (isCore) 0.16f else 0.10f), Color.Transparent),
-                    startY = midY - ampBase,
-                    endY = midY + ampBase * 0.65f,
-                ),
-            )
-        }
-
-        // Мягкое свечение + чёткая линия
-        if (isCore && large) {
-            drawPath(
-                ribbonPath,
-                Brush.horizontalGradient(listOf(Color.Transparent, p.mid.copy(alpha = 0.40f), p.bright.copy(alpha = 0.50f), Color.Transparent)),
-                style = Stroke(width = 7.5f, cap = StrokeCap.Round),
-            )
-        }
-        drawPath(
-            ribbonPath,
-            Brush.horizontalGradient(
-                listOf(
-                    Color.Transparent,
-                    ribbonCol.copy(alpha = if (isCore) 0.96f else 0.26f + depth * 0.34f),
-                    lerp(ribbonCol, p.peak, if (isCore) 0.55f else 0.18f).copy(alpha = if (isCore) 1f else 0.34f + depth * 0.38f),
-                    Color.Transparent,
-                ),
-            ),
-            style = Stroke(width = if (isCore) (if (large) 2.8f else 2.0f) else (if (large) 1.5f else 1.1f), cap = StrokeCap.Round),
-        )
-    }
+    drawPath(strandA, Brush.horizontalGradient(listOf(Color.Transparent, colA, Color.White, colA, Color.Transparent)), style = Stroke(if (large) 3.0f else 1.8f, cap = StrokeCap.Round))
+    drawPath(strandB, Brush.horizontalGradient(listOf(Color.Transparent, colB, Color.White, colB, Color.Transparent)), style = Stroke(if (large) 3.0f else 1.8f, cap = StrokeCap.Round))
 }
 
-// 6. «Кольцо» — Quantum Energy Reactor 360° (HUD-шкала, жидкая корона, 64 луча и ударные волны баса)
+// 6. «Кольцо» V3 — Сакральный неоновый Лотос-Мандала 360° (3 яруса лепестков + сияющие лучи)
 internal fun DrawScope.drawRadialPro(a: FrequencyAnalyzer, p: VizPalette, large: Boolean) {
     if (!large) {
-        // Компактный симметричный реактор-волновод в мини-полоске
         val cx = size.width * 0.5f
         val cy = size.height * 0.5f
-        val half = 18
-        val step = (size.width * 0.46f) / half
-        drawCircle(
-            Brush.radialGradient(listOf(p.bright.copy(alpha = 0.45f + a.bassPulse * 0.35f), Color.Transparent), Offset(cx, cy), size.height * 0.55f),
-            size.height * 0.55f,
-            Offset(cx, cy),
-        )
-        for (i in 0 until half) {
-            val v = a.levels[(i * a.bands / half).coerceIn(0, a.bands - 1)]
-            val lh = (v * size.height * 0.44f).coerceAtLeast(1.5f)
+        val petals = 14
+        val step = (size.width * 0.45f) / petals
+        for (i in 0 until petals) {
+            val v = a.levels[(i * a.bands / petals).coerceIn(0, a.bands - 1)]
+            val lh = (v * size.height * 0.44f).coerceAtLeast(2f)
             val col = p.amp(v)
-            val dx = (i + 1) * step
-            drawLine(col, Offset(cx - dx, cy - lh), Offset(cx - dx, cy + lh), strokeWidth = (step * 0.55f).coerceIn(1.5f, 3.5f), cap = StrokeCap.Round)
-            drawLine(col, Offset(cx + dx, cy - lh), Offset(cx + dx, cy + lh), strokeWidth = (step * 0.55f).coerceIn(1.5f, 3.5f), cap = StrokeCap.Round)
+            val dx = (i + 0.5f) * step
+            drawOval(col.copy(alpha = 0.78f), Offset(cx + dx - step * 0.35f, cy - lh), Size(step * 0.7f, lh * 2f))
+            drawOval(col.copy(alpha = 0.78f), Offset(cx - dx - step * 0.35f, cy - lh), Size(step * 0.7f, lh * 2f))
         }
         return
     }
@@ -655,127 +553,97 @@ internal fun DrawScope.drawRadialPro(a: FrequencyAnalyzer, p: VizPalette, large:
     val cy = size.height * 0.5f
     val center = Offset(cx, cy)
     val dim = min(size.width, size.height)
-    val innerR = dim * (0.165f + a.bassPulse * 0.022f)
-    val ringR = dim * 0.255f
-    val maxSpoke = dim * 0.175f
 
-    // 1) Ударная басовая волна (расширяется от кольца при бите)
-    val shockProgress = (a.phase * 0.55f) % 1f
-    val shockR = ringR + shockProgress * (dim * 0.24f)
-    val shockAlpha = (1f - shockProgress) * (0.08f + a.bassPulse * 0.26f)
-    drawCircle(p.bright.copy(alpha = shockAlpha), shockR, center, style = Stroke(1.6f))
-
-    // 2) Внутреннее дыхание реактора + вращающиеся дуги HUD
+    // Глубокий ореол лотоса
     drawCircle(
-        Brush.radialGradient(
-            listOf(p.mid.copy(alpha = 0.26f + a.bassPulse * 0.24f), p.deep.copy(alpha = 0.12f), Color.Transparent),
-            center,
-            ringR * 1.15f,
-        ),
-        ringR * 1.15f,
+        Brush.radialGradient(listOf(p.bright.copy(alpha = 0.22f + a.bassPulse * 0.22f), p.deep.copy(alpha = 0.10f), Color.Transparent), center, dim * 0.46f),
+        dim * 0.46f,
         center,
     )
-    drawCircle(p.mid.copy(alpha = 0.35f + a.bassPulse * 0.3f), innerR, center, style = Stroke(1.6f))
-    // Вращающиеся сегментированные HUD-дуги
-    val hudRot = a.phase * 38f
-    for (seg in 0..2) {
-        drawArc(
-            color = p.bright.copy(alpha = 0.55f + a.mid * 0.35f),
-            startAngle = hudRot + seg * 120f,
-            sweepAngle = 56f,
-            useCenter = false,
-            topLeft = Offset(cx - innerR * 0.78f, cy - innerR * 0.78f),
-            size = Size(innerR * 1.56f, innerR * 1.56f),
-            style = Stroke(2.2f, cap = StrokeCap.Round),
-        )
-    }
 
-    // 3) Замкнутая жидкая плазменная корона вокруг кольца
-    val crownPath = a.pathMain
-    crownPath.reset()
-    val crownPts = 64
-    for (i in 0 until crownPts) {
-        val ang = (i.toFloat() / crownPts) * 2f * PI.toFloat() - PI.toFloat() * 0.5f
-        val sym = abs((i % (crownPts / 2)).toFloat() / (crownPts / 2f) * 2f - 1f)
-        val bIdx = (sym * (a.bands - 1)).toInt().coerceIn(0, a.bands - 1)
-        val v = a.levels[bIdx]
-        val rad = ringR + v * maxSpoke * 0.65f + sin(ang * 4f + a.phase * 2.4f) * (2.5f + a.mid * 4f)
-        val px = cx + cos(ang) * rad
-        val py = cy + sin(ang) * rad
-        if (i == 0) crownPath.moveTo(px, py) else crownPath.lineTo(px, py)
-    }
-    crownPath.close()
-    drawPath(crownPath, p.mid.copy(alpha = 0.10f + a.energy * 0.10f))
-    drawPath(crownPath, p.bright.copy(alpha = 0.36f + a.energy * 0.24f), style = Stroke(1.8f))
+    // 3 встречно вращающихся яруса лепестков (внешний — бас, средний — середина, внутренний — верха)
+    val tiers = listOf(
+        Triple(16, dim * (0.27f + a.bass * 0.16f), a.phase * 0.18f),
+        Triple(12, dim * (0.20f + a.mid * 0.14f), -a.phase * 0.28f),
+        Triple(8, dim * (0.12f + a.high * 0.10f), a.phase * 0.42f),
+    )
+    val petalPath = a.pathMain
+    tiers.forEachIndexed { tIdx, (count, radius, rot) ->
+        val tierCol = when (tIdx) {
+            0 -> p.deep
+            1 -> p.mid
+            else -> lerp(p.bright, Color.White, 0.35f)
+        }
+        val baseR = dim * (0.11f - tIdx * 0.025f)
+        for (i in 0 until count) {
+            val bIdx = ((i.toFloat() / count) * a.bands).toInt().coerceIn(0, a.bands - 1)
+            val lv = a.levels[bIdx]
+            val ang = (i.toFloat() / count) * 2f * PI.toFloat() + rot
+            val tipR = radius + lv * dim * (0.095f - tIdx * 0.015f)
+            val spread = (PI.toFloat() / count) * 0.82f
 
-    // 4) 64 точных двухсторонних частотных иглы
-    val spokes = 64
-    val baseRot = a.phase * 0.12f
-    for (i in 0 until spokes) {
-        val ang = (i.toFloat() / spokes) * 2f * PI.toFloat() + baseRot
-        val symFrac = abs((i % (spokes / 2)).toFloat() / (spokes / 2f) * 2f - 1f)
-        val bIdx = (symFrac * (a.bands - 1)).toInt().coerceIn(0, a.bands - 1)
-        val v = a.levels[bIdx]
-        val outLen = (4f + v.pow(0.9f) * maxSpoke).coerceAtMost(maxSpoke)
-        val inLen = 2f + v * (ringR - innerR) * 0.45f
-        val cosA = cos(ang)
-        val sinA = sin(ang)
-        val col = p.amp(v)
+            val tipX = cx + cos(ang) * tipR
+            val tipY = cy + sin(ang) * tipR
+            val c1X = cx + cos(ang - spread) * (tipR * 0.62f)
+            val c1Y = cy + sin(ang - spread) * (tipR * 0.62f)
+            val c2X = cx + cos(ang + spread) * (tipR * 0.62f)
+            val c2Y = cy + sin(ang + spread) * (tipR * 0.62f)
+            val bX = cx + cos(ang) * baseR
+            val bY = cy + sin(ang) * baseR
 
-        // Внешний луч
-        drawLine(
-            Brush.linearGradient(
-                listOf(p.deep.copy(alpha = 0.55f), col, lerp(col, Color.White, v * 0.65f)),
-                Offset(cx + cosA * ringR, cy + sinA * ringR),
-                Offset(cx + cosA * (ringR + outLen), cy + sinA * (ringR + outLen)),
-            ),
-            Offset(cx + cosA * ringR, cy + sinA * ringR),
-            Offset(cx + cosA * (ringR + outLen), cy + sinA * (ringR + outLen)),
-            strokeWidth = 2.4f,
-            cap = StrokeCap.Round,
-        )
-        // Внутренняя риска-отражение
-        if (v > 0.12f) {
-            drawLine(
-                col.copy(alpha = 0.38f * v),
-                Offset(cx + cosA * (ringR - 3f), cy + sinA * (ringR - 3f)),
-                Offset(cx + cosA * (ringR - 3f - inLen), cy + sinA * (ringR - 3f - inLen)),
-                strokeWidth = 1.6f,
-                cap = StrokeCap.Round,
-            )
+            petalPath.reset()
+            petalPath.moveTo(bX, bY)
+            petalPath.quadraticTo(c1X, c1Y, tipX, tipY)
+            petalPath.quadraticTo(c2X, c2Y, bX, bY)
+            petalPath.close()
+
+            val fillCol = lerp(tierCol, p.peak, lv * 0.45f)
+            drawPath(petalPath, fillCol.copy(alpha = 0.16f + lv * 0.28f))
+            drawPath(petalPath, lerp(fillCol, Color.White, 0.38f).copy(alpha = 0.48f + lv * 0.48f), style = Stroke(if (tIdx == 2) 2.0f else 1.5f))
+            if (lv > 0.35f && tIdx == 0) {
+                drawCircle(Color.White.copy(alpha = lv * 0.85f), 2.5f, Offset(tipX, tipY))
+            }
         }
     }
 
-    // Опорное тонкое светящееся кольцо
-    drawCircle(p.bright.copy(alpha = 0.55f), ringR, center, style = Stroke(1.4f))
+    // Светящаяся сердцевина мандалы
+    val coreR = dim * (0.055f + a.bassPulse * 0.022f)
+    drawCircle(Brush.radialGradient(listOf(Color.White, p.bright, Color.Transparent), center, coreR * 1.9f), coreR * 1.9f, center)
+    drawCircle(Color.White, coreR * 0.55f, center)
 }
 
-// 7. «LED-дека» — Студийная OLED-матрица 24×12 с режимом «Спектр» и «Искры»
+// 7. «LED-дека» V3 — Два аналоговых стрелочных VU-метра (L/R) + OLED-матрица 24×12
 internal fun DrawScope.drawLedDeckPro(a: FrequencyAnalyzer, p: VizPalette, large: Boolean, sparksMode: Boolean) {
     val cols = a.bands24
-    val rows = if (large) 12 else 6
     val padX = if (large) size.width * 0.045f else 3f
-    val padY = if (large) size.height * 0.085f else 3f
     val usableW = (size.width - padX * 2f).coerceAtLeast(10f)
-    val usableH = (size.height - padY * 2f).coerceAtLeast(10f)
+
+    // В большом режиме сверху рисуем 2 винтажных тёплых стрелочных VU-метра (Left / Right)
+    val matrixTopY = if (large) size.height * 0.34f else 3f
+    if (large) {
+        val vuH = size.height * 0.25f
+        val vuW = (usableW - 10f) * 0.5f
+        val leftVu = (a.bass * 0.65f + a.mid * 0.35f).coerceIn(0f, 1f)
+        val rightVu = (a.mid * 0.55f + a.high * 0.45f).coerceIn(0f, 1f)
+        drawAnalogVuMeter(Offset(padX, size.height * 0.055f), Size(vuW, vuH), leftVu, p.bright)
+        drawAnalogVuMeter(Offset(padX + vuW + 10f, size.height * 0.055f), Size(vuW, vuH), rightVu, p.mid)
+    }
+
+    val rows = if (large) 12 else 6
+    val padBot = if (large) size.height * 0.07f else 3f
+    val usableH = (size.height - matrixTopY - padBot).coerceAtLeast(10f)
     val cellW = usableW / cols
     val cellH = usableH / rows
     val cw = (cellW * 0.74f).coerceAtLeast(2f)
-    val ch = (cellH * 0.62f).coerceAtLeast(1.8f)
-    val cr = CornerRadius(if (large) 3.5f else 1.5f)
+    val ch = (cellH * 0.64f).coerceAtLeast(1.8f)
+    val cr = CornerRadius(if (large) 3f else 1.5f)
 
-    // Тёмная стеклянная подложка деки с тонкими dB-линиями
     if (large) {
-        drawRoundRect(Color(0xFF070B14), Offset(padX - 6f, padY - 6f), Size(usableW + 12f, usableH + 12f), CornerRadius(10f))
-        drawRoundRect(Color(0xFF1E293B), Offset(padX - 6f, padY - 6f), Size(usableW + 12f, usableH + 12f), CornerRadius(10f), style = Stroke(1.2f))
-        for (mark in listOf(0.25f, 0.5f, 0.75f)) {
-            val my = padY + usableH * mark
-            drawLine(Color(0xFF1E293B).copy(alpha = 0.45f), Offset(padX, my), Offset(size.width - padX, my), strokeWidth = 1f)
-        }
+        drawRoundRect(Color(0xFF070B14), Offset(padX - 4f, matrixTopY - 4f), Size(usableW + 8f, usableH + 8f), CornerRadius(10f))
+        drawRoundRect(Color(0xFF233047), Offset(padX - 4f, matrixTopY - 4f), Size(usableW + 8f, usableH + 8f), CornerRadius(10f), style = Stroke(1.3f))
     }
 
     for (c in 0 until cols) {
-        val freqCol = p.freq(c.toFloat() / max(1, cols - 1))
         val lv = a.levels24[c]
         val pk = a.peaks24[c]
         val litCount = (lv * rows + 0.18f).toInt().coerceIn(0, rows)
@@ -783,12 +651,12 @@ internal fun DrawScope.drawLedDeckPro(a: FrequencyAnalyzer, p: VizPalette, large
         val x = padX + c * cellW + (cellW - cw) * 0.5f
 
         for (r in 0 until rows) {
-            val y = padY + (rows - 1 - r) * cellH + (cellH - ch) * 0.5f
+            val y = matrixTopY + (rows - 1 - r) * cellH + (cellH - ch) * 0.5f
             val hFrac = r.toFloat() / max(1, rows - 1)
             val cellCol = when {
-                hFrac < 0.55f -> lerp(p.deep, freqCol, hFrac / 0.55f)
-                hFrac < 0.85f -> lerp(freqCol, p.bright, (hFrac - 0.55f) / 0.30f)
-                else -> lerp(p.bright, p.peak, (hFrac - 0.85f) / 0.15f)
+                hFrac < 0.55f -> lerp(Color(0xFF10B981), Color(0xFF34D399), hFrac / 0.55f)
+                hFrac < 0.82f -> lerp(Color(0xFFFBBF24), Color(0xFFF59E0B), (hFrac - 0.55f) / 0.27f)
+                else -> Color(0xFFF43F5E)
             }
 
             if (sparksMode) {
@@ -796,7 +664,7 @@ internal fun DrawScope.drawLedDeckPro(a: FrequencyAnalyzer, p: VizPalette, large
                 val active = r < litCount
                 val intensity = max(if (active) 0.45f + hFrac * 0.5f else 0f, sparkAlpha)
                 if (intensity > 0.06f) {
-                    drawRoundRect(lerp(cellCol, Color.White, sparkAlpha * 0.55f).copy(alpha = intensity.coerceIn(0f, 1f)), Offset(x, y), Size(cw, ch), cr)
+                    drawRoundRect(lerp(cellCol, Color.White, sparkAlpha * 0.6f).copy(alpha = intensity.coerceIn(0f, 1f)), Offset(x, y), Size(cw, ch), cr)
                 } else if (large) {
                     drawRoundRect(Color(0xFF101726), Offset(x, y), Size(cw, ch), cr)
                 }
@@ -804,261 +672,115 @@ internal fun DrawScope.drawLedDeckPro(a: FrequencyAnalyzer, p: VizPalette, large
                 val isLit = r < litCount
                 val isPeak = pk > 0.04f && r == peakRow && !isLit
                 when {
-                    isLit -> {
-                        if (large && r >= litCount - 2) {
-                            drawCircle(
-                                Brush.radialGradient(listOf(cellCol.copy(alpha = 0.28f), Color.Transparent), Offset(x + cw * 0.5f, y + ch * 0.5f), cw * 1.4f),
-                                cw * 1.4f,
-                                Offset(x + cw * 0.5f, y + ch * 0.5f),
-                            )
-                        }
-                        drawRoundRect(cellCol, Offset(x, y), Size(cw, ch), cr)
-                    }
-                    isPeak -> {
-                        drawRoundRect(lerp(cellCol, Color.White, 0.72f), Offset(x, y), Size(cw, ch * 0.72f), cr)
-                    }
-                    large -> {
-                        drawRoundRect(Color(0xFF101726).copy(alpha = 0.7f), Offset(x, y), Size(cw, ch), cr)
-                    }
+                    isLit -> drawRoundRect(cellCol, Offset(x, y), Size(cw, ch), cr)
+                    isPeak -> drawRoundRect(Color.White.copy(alpha = 0.92f), Offset(x, y), Size(cw, ch * 0.72f), cr)
+                    large -> drawRoundRect(Color(0xFF111827), Offset(x, y), Size(cw, ch), cr)
                 }
             }
         }
     }
 }
 
-// 8. «Энергия» — Neural Plexus Constellation (3 слоя живых узлов + динамические нейронные нити, без орбит!)
+private fun DrawScope.drawAnalogVuMeter(topLeft: Offset, sz: Size, level: Float, accent: Color) {
+    // Тёплое янтарное окошко стрелочного индикатора
+    drawRoundRect(
+        Brush.verticalGradient(listOf(Color(0xFF2B2216), Color(0xFF1A140E)), topLeft.y, topLeft.y + sz.height),
+        topLeft,
+        sz,
+        CornerRadius(10f),
+    )
+    drawRoundRect(Color(0xFF475569), topLeft, sz, CornerRadius(10f), style = Stroke(1.4f))
+
+    val pivot = Offset(topLeft.x + sz.width * 0.5f, topLeft.y + sz.height * 0.96f)
+    val arcR = min(sz.width * 0.44f, sz.height * 0.80f)
+    // Шкала-дуга (-20 dB ... 0 dB ... +3 dB красная зона)
+    drawArc(
+        Color(0xFFFDE68A).copy(alpha = 0.65f),
+        startAngle = 212f,
+        sweepAngle = 82f,
+        useCenter = false,
+        topLeft = Offset(pivot.x - arcR, pivot.y - arcR),
+        size = Size(arcR * 2f, arcR * 2f),
+        style = Stroke(2.2f, cap = StrokeCap.Round),
+    )
+    drawArc(
+        Color(0xFFEF4444).copy(alpha = 0.9f),
+        startAngle = 294f,
+        sweepAngle = 34f,
+        useCenter = false,
+        topLeft = Offset(pivot.x - arcR, pivot.y - arcR),
+        size = Size(arcR * 2f, arcR * 2f),
+        style = Stroke(2.8f, cap = StrokeCap.Round),
+    )
+    // Стрелка прибора
+    val needleDeg = 214f + level.coerceIn(0f, 1f) * 112f
+    val rad = needleDeg * (PI.toFloat() / 180f)
+    val tip = Offset(pivot.x + cos(rad) * (arcR * 0.95f), pivot.y + sin(rad) * (arcR * 0.95f))
+    drawLine(accent.copy(alpha = 0.45f), pivot, tip, strokeWidth = 4.5f, cap = StrokeCap.Round)
+    drawLine(Color(0xFFFFFBEB), pivot, tip, strokeWidth = 2.0f, cap = StrokeCap.Round)
+    drawCircle(Color(0xFF94A3B8), 4.2f, pivot)
+}
+
+// 8. «Энергия» V3 — Спиральная галактика и чёрная дыра с аккреционным диском
 internal fun DrawScope.drawEnergyCloud(a: FrequencyAnalyzer, p: VizPalette, large: Boolean) {
     val cx = size.width * 0.5f
     val cy = size.height * 0.5f
-    val scaleX = size.width * 0.45f
-    val scaleY = size.height * (if (large) 0.44f else 0.40f)
+    val center = Offset(cx, cy)
+    val dim = min(size.width, size.height)
 
-    // Мягкое ядро туманности в центре
-    val nebR = min(size.width, size.height) * (0.36f + a.bassPulse * 0.12f)
+    // 1. Аккреционное свечение галактического ядра
+    val haloR = dim * (0.42f + a.bassPulse * 0.14f)
     drawCircle(
         Brush.radialGradient(
-            listOf(p.mid.copy(alpha = 0.16f + a.bassPulse * 0.16f), p.deep.copy(alpha = 0.06f), Color.Transparent),
-            Offset(cx, cy),
-            nebR,
+            listOf(Color(0xFF02040A), p.mid.copy(alpha = 0.34f + a.bassPulse * 0.25f), p.deep.copy(alpha = 0.12f), Color.Transparent),
+            center,
+            haloR,
         ),
-        nebR,
-        Offset(cx, cy),
+        haloR,
+        center,
     )
 
-    // Вычисляем текущие экранные координаты всех частиц
-    val pts = a.particles
-    val xs = FloatArray(pts.size)
-    val ys = FloatArray(pts.size)
-    for (i in pts.indices) {
-        val pt = pts[i]
-        val rad = (pt.baseRadiusFrac + pt.radOffset).coerceIn(0.08f, 1.02f)
-        val drift = sin(a.phase * 0.9f + pt.phaseOffset) * 0.04f
-        xs[i] = cx + cos(pt.angle) * (rad + drift) * scaleX
-        ys[i] = cy + sin(pt.angle) * (rad - drift) * scaleY
-    }
+    // 2. 3 логарифмических спиральных рукава звёздной пыли!
+    val arms = 3
+    val starsPerArm = if (large) 26 else 14
+    val rot = a.phase * (0.42f + a.mid * 0.35f)
+    for (arm in 0 until arms) {
+        val armBase = arm * (2f * PI.toFloat() / arms) + rot
+        for (s in 0 until starsPerArm) {
+            val frac = s.toFloat() / starsPerArm
+            val bIdx = (frac * (a.bands - 1)).toInt().coerceIn(0, a.bands - 1)
+            val lv = a.levels[bIdx]
+            val r = dim * (0.09f + frac * (0.39f + a.bassPulse * 0.06f))
+            val ang = armBase + frac * 3.8f + sin(s * 1.9f) * 0.18f
+            val sx = cx + cos(ang) * r * (if (large) 1.05f else 2.2f)
+            val sy = cy + sin(ang) * r * (if (large) 0.92f else 0.72f)
+            val col = p.freq(frac)
+            val starR = (if (large) 1.6f else 1.0f) + lv * (if (large) 3.8f else 2.0f)
 
-    // 1) Динамические нейронные связи (Plexus) между близкими активными узлами
-    val maxDist = min(size.width, size.height) * (if (large) 0.29f else 0.48f)
-    val limitCount = if (large) min(pts.size, 32) else min(pts.size, 18)
-    for (i in 0 until limitCount) {
-        for (j in i + 1 until limitCount) {
-            if (pts[i].layer == 2 && pts[j].layer == 2) continue
-            val d = hypot(xs[i] - xs[j], ys[i] - ys[j])
-            if (d < maxDist) {
-                val closeness = 1f - d / maxDist
-                val alpha = closeness * closeness * (0.14f + a.energy * 0.34f + a.mid * 0.18f)
-                val lineCol = if (pts[i].layer == 0 || pts[j].layer == 0) p.bright else p.mid
-                drawLine(
-                    lineCol.copy(alpha = alpha.coerceIn(0f, 0.58f)),
-                    Offset(xs[i], ys[i]),
-                    Offset(xs[j], ys[j]),
-                    strokeWidth = if (large) 0.9f + closeness * 1.1f else 0.8f,
+            if (large && lv > 0.22f) {
+                drawCircle(
+                    Brush.radialGradient(listOf(col.copy(alpha = 0.38f * lv), Color.Transparent), Offset(sx, sy), starR * 3.2f),
+                    starR * 3.2f,
+                    Offset(sx, sy),
                 )
             }
+            drawCircle(lerp(col, Color.White, 0.45f + lv * 0.5f), starR, Offset(sx, sy))
         }
     }
 
-    // 2) Частицы с коротким мягким шлейфом, ореолом и белым ядром
-    for (i in pts.indices) {
-        val pt = pts[i]
-        val px = xs[i]
-        val py = ys[i]
-        val baseR = when (pt.layer) {
-            0 -> (if (large) 6.5f else 2.8f) * pt.sizeSeed * (1f + a.bassPulse * 0.38f)
-            1 -> (if (large) 3.8f else 1.8f) * pt.sizeSeed * (1f + a.mid * 0.28f)
-            else -> (if (large) 2.1f else 1.1f) * pt.sizeSeed * (0.85f + a.high * 0.5f)
-        }
-        val col = when (pt.layer) {
-            0 -> p.bright
-            1 -> p.mid
-            else -> lerp(p.bright, p.peak, 0.55f)
-        }
+    // 3. Огненно-неоновое кольцо горизонта событий и чёрное ядро в центре
+    val bhR = dim * (if (large) 0.088f else 0.24f) * (1f + a.bassPulse * 0.16f)
+    drawCircle(
+        Brush.sweepGradient(listOf(p.bright, Color.White, p.mid, p.deep, p.bright), center),
+        bhR * 1.22f,
+        center,
+        style = Stroke(width = if (large) 3.2f + a.bassPulse * 2.5f else 1.8f),
+    )
+    drawCircle(Color(0xFF02040A), bhR, center)
 
-        // Короткий затухающий шлейф (3 точки)
-        if (large && pt.trailCount >= 2 && pt.layer <= 1) {
-            val prevX = cx + pt.trailX[0] * scaleX
-            val prevY = cy + pt.trailY[0] * scaleY
-            drawLine(
-                Brush.linearGradient(listOf(col.copy(alpha = 0.34f), Color.Transparent), Offset(px, py), Offset(prevX, prevY)),
-                Offset(px, py),
-                Offset(prevX, prevY),
-                strokeWidth = baseR * 0.65f,
-                cap = StrokeCap.Round,
-            )
-        }
-
-        // Мягкое свечение (без резких обводок)
-        val haloR = baseR * (if (pt.layer == 0) 3.4f else 2.5f)
-        drawCircle(
-            Brush.radialGradient(
-                listOf(col.copy(alpha = (0.36f + pt.glow * 0.42f).coerceIn(0.15f, 0.85f)), Color.Transparent),
-                Offset(px, py),
-                haloR,
-            ),
-            haloR,
-            Offset(px, py),
-        )
-        // Яркое ядро
-        drawCircle(lerp(col, Color.White, 0.65f + pt.glow * 0.35f), baseR * 0.62f, Offset(px, py))
+    // Ударная волна сверхновой на сильном басу
+    if (large && a.bassHit > 0.25f) {
+        val shockR = bhR * 1.5f + (1f - a.bassHit) * dim * 0.34f
+        drawCircle(p.peak.copy(alpha = a.bassHit * 0.55f), shockR, center, style = Stroke(2.2f))
     }
 }
-
-// 9. «Горизонт» — Synthwave / Retrowave Sunset (полосатое неоновое солнце, 3D-дорога и двойной спектр)
-internal fun DrawScope.drawHorizonPro(a: FrequencyAnalyzer, p: VizPalette, large: Boolean) {
-    val w = size.width
-    val h = size.height
-    val cx = w * 0.5f
-    val horizonY = if (large) h * 0.56f else h * 0.52f
-
-    val sunTop = Color(0xFFFFD166)
-    val sunMid = Color(0xFFFF5D8F)
-    val sunBot = lerp(Color(0xFF9D4EDD), p.accentOrMid(), 0.35f)
-    val gridCol = lerp(p.bright, Color(0xFF22D3EE), 0.45f)
-
-    if (large) {
-        // 1) Небо с лёгким заревом + мерцающие звёзды
-        drawRect(
-            Brush.verticalGradient(
-                listOf(Color(0xFF050712), Color(0xFF140B29), sunMid.copy(alpha = 0.20f + a.bassPulse * 0.12f)),
-                startY = 0f,
-                endY = horizonY,
-            ),
-            Offset.Zero,
-            Size(w, horizonY),
-        )
-        for (s in 0..24) {
-            val sx = ((s * 97 + 19) % 100) / 100f * w
-            val sy = ((s * 53 + 11) % 100) / 100f * (horizonY * 0.72f)
-            val tw = 0.25f + 0.55f * (0.5f + 0.5f * sin(a.phase * 2.1f + s * 1.7f))
-            drawCircle(Color.White.copy(alpha = tw * (0.55f + a.high * 0.45f)), if (s % 5 == 0) 1.7f else 1.0f, Offset(sx, sy))
-        }
-
-        // 2) Полосатое ретро-солнце на горизонте (пульсирует в такт басу)
-        val sunR = min(w, h) * (0.22f + a.bassPulse * 0.025f)
-        val sunCenter = Offset(cx, horizonY - sunR * 0.35f)
-        // Ореол вокруг солнца
-        drawCircle(
-            Brush.radialGradient(
-                listOf(sunMid.copy(alpha = 0.42f + a.bassPulse * 0.22f), Color.Transparent),
-                sunCenter,
-                sunR * 1.85f,
-            ),
-            sunR * 1.85f,
-            sunCenter,
-        )
-        // Диск солнца
-        drawCircle(
-            Brush.verticalGradient(
-                listOf(sunTop, sunMid, sunBot),
-                startY = sunCenter.y - sunR,
-                endY = horizonY,
-            ),
-            sunR,
-            sunCenter,
-        )
-        // Фирменные горизонтальные полосы-вырезы в нижней половине солнца
-        for (cut in 0..5) {
-            val cy = sunCenter.y + sunR * (0.04f + cut * 0.15f)
-            if (cy < horizonY) {
-                val cutH = 1.6f + cut * 1.2f
-                drawRect(Color(0xFF0A081A), Offset(cx - sunR - 2f, cy), Size(sunR * 2f + 4f, cutH))
-            }
-        }
-
-        // 3) 3D перспективная сетка-дорога под горизонтом
-        drawRect(
-            Brush.verticalGradient(
-                listOf(Color(0xFF120824), Color(0xFF050712)),
-                startY = horizonY,
-                endY = h,
-            ),
-            Offset(0f, horizonY),
-            Size(w, h - horizonY),
-        )
-        for (i in -8..8) {
-            drawLine(
-                gridCol.copy(alpha = 0.18f + a.energy * 0.14f),
-                Offset(cx + i * (w * 0.025f), horizonY),
-                Offset(cx + i * (w * 0.15f), h),
-                strokeWidth = 1.1f,
-            )
-        }
-        val scroll = (a.phase * 0.72f) % 1f
-        for (r in 0..7) {
-            val t = ((r + scroll) / 8f).pow(2.0f)
-            val gy = horizonY + t * (h - horizonY)
-            drawLine(
-                lerp(sunMid, gridCol, t).copy(alpha = 0.14f + t * 0.34f),
-                Offset(0f, gy),
-                Offset(w, gy),
-                strokeWidth = 1f + t * 1.2f,
-            )
-        }
-    }
-
-    // 4) Двойная неоновая волна-силуэт вдоль горизонта (верх — горы/спектр, низ — отражение)
-    val pts = if (large) 44 else 36
-    val maxPeak = if (large) h * 0.26f else h * 0.42f
-    val topPath = a.pathMain
-    val botPath = a.pathFill
-    topPath.reset()
-    botPath.reset()
-
-    for (i in 0 until pts) {
-        val xFrac = i.toFloat() / (pts - 1)
-        val x = xFrac * w
-        val sym = 1f - abs(xFrac * 2f - 1f)
-        val bIdx = ((1f - sym) * (a.bands - 1)).toInt().coerceIn(0, a.bands - 1)
-        val v = a.levels[bIdx]
-        val yUp = horizonY - v * maxPeak * (0.45f + sym * 0.65f)
-        val yDn = horizonY + v * maxPeak * 0.55f * (0.45f + sym * 0.65f)
-        if (i == 0) {
-            topPath.moveTo(x, horizonY); topPath.lineTo(x, yUp)
-            botPath.moveTo(x, horizonY); botPath.lineTo(x, yDn)
-        } else {
-            topPath.lineTo(x, yUp)
-            botPath.lineTo(x, yDn)
-        }
-    }
-    topPath.lineTo(w, horizonY); topPath.close()
-    botPath.lineTo(w, horizonY); botPath.close()
-
-    drawPath(
-        topPath,
-        Brush.verticalGradient(listOf(sunMid.copy(alpha = 0.55f), Color(0xFF0E0820).copy(alpha = 0.85f)), startY = horizonY - maxPeak, endY = horizonY),
-    )
-    drawPath(topPath, Brush.horizontalGradient(listOf(gridCol, sunTop, sunMid, gridCol)), style = Stroke(if (large) 2.2f else 1.5f))
-    drawPath(
-        botPath,
-        Brush.verticalGradient(listOf(gridCol.copy(alpha = 0.34f), Color.Transparent), startY = horizonY, endY = horizonY + maxPeak * 0.6f),
-    )
-    // Неоновая линия горизонта
-    drawLine(
-        Brush.horizontalGradient(listOf(Color.Transparent, gridCol, Color.White, sunMid, Color.Transparent)),
-        Offset(0f, horizonY),
-        Offset(w, horizonY),
-        strokeWidth = if (large) 2.2f else 1.4f,
-    )
-}
-
-private fun VizPalette.accentOrMid(): Color = this.mid

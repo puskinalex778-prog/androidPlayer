@@ -22,6 +22,8 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import com.aura.player.playback.AudioEngine
 import kotlin.math.PI
 import kotlin.math.abs
@@ -46,7 +48,8 @@ enum class VisualizerType(val title: String) {
     LED_VU("LED-дека"),
     PARTICLES("Энергия"),
     MIRROR("Горизонт"),
-    BAND("Рок-банда");
+    BAND("Рок-банда"),
+    RHYTHM("Ритм-круги");
 
     fun next(): VisualizerType = entries[(ordinal + 1) % entries.size]
 
@@ -715,29 +718,58 @@ internal class FrequencyAnalyzer(val bands: Int) {
 }
 
 @Composable
-fun AudioVisualizer(
+internal fun AudioVisualizer(
     type: VisualizerType,
     playing: Boolean,
     modifier: Modifier = Modifier,
     bands: Int = 36,
     large: Boolean = false,
     ledDeckSparks: Boolean = false,
+    interactiveGame: Boolean = false,
+    gameResetKey: Int = 0,
+    onHudUpdate: ((RhythmHudSnapshot) -> Unit)? = null,
     onBeat: (Float) -> Unit = {},
 ) {
     val c = LocalAura.current
     val analyzer = remember(bands) { FrequencyAnalyzer(bands) }
+    val horizonGame = remember { HorizonNoteGame() }
+    val circleGame = remember { CircleRhythmGame() }
     val palette = remember(c.accent, c.accent2) { VizPalette(c.accent, c.accent2) }
     var tick by remember { mutableLongStateOf(0L) }
 
-    LaunchedEffect(playing, bands) {
+    LaunchedEffect(gameResetKey, type, interactiveGame) {
+        if (gameResetKey > 0) {
+            horizonGame.resetScore()
+            circleGame.resetScore()
+            onHudUpdate?.invoke(RhythmHudSnapshot())
+        }
+    }
+
+    LaunchedEffect(playing, bands, type, interactiveGame) {
+        var prevNs = 0L
+        var hudTick = 0
         while (true) {
             withFrameNanos { frameNs ->
+                val dt = if (prevNs == 0L) 0.016f else ((frameNs - prevNs) / 1_000_000_000f).coerceIn(0.004f, 0.05f)
+                prevNs = frameNs
                 tick = frameNs
                 val fresh = System.nanoTime() - AudioEngine.fx.lastWriteNs < 420_000_000L
-                analyzer.update(playing && fresh, frameNs)
+                val activeAudio = playing && fresh
+                analyzer.update(activeAudio, frameNs)
+                if (type == VisualizerType.MIRROR) {
+                    horizonGame.update(analyzer, dt, activeAudio, interactiveGame && large)
+                } else if (type == VisualizerType.RHYTHM) {
+                    circleGame.update(analyzer, dt, activeAudio, interactiveGame && large)
+                }
+                hudTick++
+                if (onHudUpdate != null && large && interactiveGame && hudTick % 3 == 0) {
+                    if (type == VisualizerType.MIRROR) onHudUpdate(horizonGame.snapshot())
+                    else if (type == VisualizerType.RHYTHM) onHudUpdate(circleGame.snapshot())
+                }
                 onBeat(analyzer.bassPulse)
             }
-            if (!playing && analyzer.levels.all { it < 0.008f } && analyzer.peaks.all { it < 0.008f } &&
+            if (!playing && !interactiveGame &&
+                analyzer.levels.all { it < 0.008f } && analyzer.peaks.all { it < 0.008f } &&
                 analyzer.leds62.all { it < 0.008f } && analyzer.ledAfterglow62.all { it < 0.008f } &&
                 analyzer.strobeFlash < 0.008f && analyzer.bassHit < 0.008f &&
                 analyzer.drumsLevel < 0.008f && analyzer.vocalLevel < 0.008f && analyzer.guitarLevel < 0.008f
@@ -745,7 +777,36 @@ fun AudioVisualizer(
         }
     }
 
-    Canvas(modifier) {
+    val touchMod = if (large && interactiveGame && (type == VisualizerType.MIRROR || type == VisualizerType.RHYTHM)) {
+        Modifier.pointerInput(type, interactiveGame) {
+            awaitPointerEventScope {
+                while (true) {
+                    val ev = awaitPointerEvent()
+                    if (ev.type == PointerEventType.Press) {
+                        for (ch in ev.changes) {
+                            if (ch.pressed && !ch.previousPressed) {
+                                ch.consume()
+                                val pos = ch.position
+                                val sw = size.width.toFloat()
+                                val sh = size.height.toFloat()
+                                if (type == VisualizerType.MIRROR) {
+                                    horizonGame.onTap(pos.x, pos.y, sw, sh)
+                                    onHudUpdate?.invoke(horizonGame.snapshot())
+                                } else {
+                                    circleGame.onTap(pos.x, pos.y, sw, sh)
+                                    onHudUpdate?.invoke(circleGame.snapshot())
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        Modifier
+    }
+
+    Canvas(modifier.then(touchMod)) {
         tick
         if (large) {
             // Единый чистый глубокий тёмный фон с минимальной атмосферной глубиной в центре
@@ -772,8 +833,9 @@ fun AudioVisualizer(
                 VisualizerType.RADIAL -> drawRadialPro(analyzer, palette, large)
                 VisualizerType.LED_VU -> drawLedDeckPro(analyzer, palette, large, ledDeckSparks)
                 VisualizerType.PARTICLES -> drawEnergyCloud(analyzer, palette, large)
-                VisualizerType.MIRROR -> drawHorizonPro(analyzer, palette, large)
+                VisualizerType.MIRROR -> drawHorizonWithNotes(analyzer, palette, large, horizonGame, interactiveGame && large)
                 VisualizerType.BAND -> drawRockBand(analyzer, palette, large)
+                VisualizerType.RHYTHM -> drawCircleRhythmGame(analyzer, palette, large, circleGame, interactiveGame && large)
             }
         }
     }

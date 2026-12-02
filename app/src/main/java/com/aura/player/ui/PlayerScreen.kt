@@ -61,6 +61,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Replay10
@@ -68,6 +69,7 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speaker
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Tune
@@ -90,9 +92,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -357,6 +361,10 @@ fun FullPlayer(
     var showNote by remember { mutableStateOf(false) }
     var showAmbience by remember { mutableStateOf(false) }
     var showDisplayMenu by remember { mutableStateOf(false) }
+    var horizonGameMode by rememberSaveable { mutableStateOf(false) }
+    var rhythmAutoMode by rememberSaveable { mutableStateOf(false) }
+    var gameResetKey by remember { mutableIntStateOf(0) }
+    var gameHud by remember { mutableStateOf(RhythmHudSnapshot()) }
     var deleteConfirmTrack by remember { mutableStateOf<Track?>(null) }
     var beat by remember { mutableFloatStateOf(0f) }
     var dismissDragY by remember { mutableFloatStateOf(0f) }
@@ -364,6 +372,10 @@ fun FullPlayer(
 
     val stage = settings.playerStage
     val vizType = settings.visualizer
+    val isInteractiveGame = stage == 2 && (
+        (vizType == VisualizerType.MIRROR && horizonGameMode) ||
+            (vizType == VisualizerType.RHYTHM && !rhythmAutoMode)
+        )
 
     Box(Modifier.fillMaxSize()) {
         StyleBackdrop()
@@ -516,44 +528,46 @@ fun FullPlayer(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .pointerInput(now.isRadio) {
-                        var dx = 0f
-                        var lockedAxis = 0
-                        detectDragGestures(
-                            onDragStart = { dx = 0f; lockedAxis = 0 },
-                            onDragEnd = {
-                                when (lockedAxis) {
-                                    1 -> if (!now.isRadio) {
-                                        if (dx < -110f) AudioEngine.next() else if (dx > 110f) AudioEngine.prev()
+                    .then(
+                        if (isInteractiveGame) Modifier else Modifier.pointerInput(now.isRadio) {
+                            var dx = 0f
+                            var lockedAxis = 0
+                            detectDragGestures(
+                                onDragStart = { dx = 0f; lockedAxis = 0 },
+                                onDragEnd = {
+                                    when (lockedAxis) {
+                                        1 -> if (!now.isRadio) {
+                                            if (dx < -110f) AudioEngine.next() else if (dx > 110f) AudioEngine.prev()
+                                        }
+                                        2 -> if (dismissDragY > 110f) onClose()
                                     }
-                                    2 -> if (dismissDragY > 110f) onClose()
+                                    dx = 0f
+                                    lockedAxis = 0
+                                    dismissDragY = 0f
+                                },
+                                onDragCancel = {
+                                    dx = 0f
+                                    lockedAxis = 0
+                                    dismissDragY = 0f
+                                },
+                            ) { change, drag ->
+                                if (lockedAxis == 0) {
+                                    if (abs(drag.y) > abs(drag.x) && drag.y > 0f) lockedAxis = 2
+                                    else if (!now.isRadio && abs(drag.x) > abs(drag.y)) lockedAxis = 1
                                 }
-                                dx = 0f
-                                lockedAxis = 0
-                                dismissDragY = 0f
-                            },
-                            onDragCancel = {
-                                dx = 0f
-                                lockedAxis = 0
-                                dismissDragY = 0f
-                            },
-                        ) { change, drag ->
-                            if (lockedAxis == 0) {
-                                if (abs(drag.y) > abs(drag.x) && drag.y > 0f) lockedAxis = 2
-                                else if (!now.isRadio && abs(drag.x) > abs(drag.y)) lockedAxis = 1
-                            }
-                            when (lockedAxis) {
-                                1 -> {
-                                    change.consume()
-                                    dx += drag.x
-                                }
-                                2 -> {
-                                    change.consume()
-                                    dismissDragY = (dismissDragY + drag.y).coerceIn(0f, 360f)
+                                when (lockedAxis) {
+                                    1 -> {
+                                        change.consume()
+                                        dx += drag.x
+                                    }
+                                    2 -> {
+                                        change.consume()
+                                        dismissDragY = (dismissDragY + drag.y).coerceIn(0f, 360f)
+                                    }
                                 }
                             }
                         }
-                    },
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 val progress = if (dur > 0) pos.toFloat() / dur else if (now.isRadio) 0.5f else 0f
@@ -604,7 +618,7 @@ fun FullPlayer(
                             ) {
                                 FlatCard(
                                     Modifier.weight(1f).fillMaxWidth(),
-                                    onClick = { vm.cycleVisualizer() },
+                                    onClick = if (isInteractiveGame) null else ({ vm.cycleVisualizer() }),
                                     padding = PaddingValues(6.dp),
                                 ) {
                                     Box(Modifier.fillMaxSize()) {
@@ -615,8 +629,75 @@ fun FullPlayer(
                                             bands = 40,
                                             large = true,
                                             ledDeckSparks = settings.ledDeckSparks,
+                                            interactiveGame = isInteractiveGame,
+                                            gameResetKey = gameResetKey,
+                                            onHudUpdate = { gameHud = it },
                                             onBeat = { beat = it },
                                         )
+                                        // ---- HUD счёта и комбо в режиме ритм-игры ----
+                                        if (isInteractiveGame) {
+                                            Row(
+                                                Modifier
+                                                    .align(Alignment.TopStart)
+                                                    .padding(8.dp)
+                                                    .clip(RoundedCornerShape(50))
+                                                    .background(Color(0xCC0A0F1D))
+                                                    .border(1.dp, c.accent.copy(alpha = 0.65f), RoundedCornerShape(50))
+                                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                Text(
+                                                    "${gameHud.score}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    color = Color.White,
+                                                    fontWeight = FontWeight.Black,
+                                                )
+                                                if (gameHud.combo > 1) {
+                                                    Text(
+                                                        "×${gameHud.combo}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontFamily = FontFamily.Monospace,
+                                                        color = Color(0xFFFDE047),
+                                                        fontWeight = FontWeight.Black,
+                                                    )
+                                                }
+                                                Text(
+                                                    "${gameHud.accuracy}%",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    color = c.accent,
+                                                )
+                                                Icon(
+                                                    Icons.Rounded.Refresh,
+                                                    "Сбросить счёт",
+                                                    tint = c.textDim,
+                                                    modifier = Modifier
+                                                        .size(15.dp)
+                                                        .clickable {
+                                                            gameResetKey++
+                                                            gameHud = RhythmHudSnapshot()
+                                                        },
+                                                )
+                                            }
+                                            if (gameHud.lastJudge.isNotBlank()) {
+                                                Text(
+                                                    gameHud.lastJudge,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = if (gameHud.lastJudge.contains("МИМО") || gameHud.lastJudge.contains("СЛИШКОМ")) Color(0xFFFB7185) else Color(0xFFFDE047),
+                                                    modifier = Modifier
+                                                        .align(Alignment.TopCenter)
+                                                        .padding(top = 40.dp)
+                                                        .clip(RoundedCornerShape(50))
+                                                        .background(Color(0xBB090E1B))
+                                                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                                                )
+                                            }
+                                        }
+
+                                        // ---- Верхняя правая кнопка режима (как у LED-деки!) ----
                                         if (vizType == VisualizerType.LED_VU) {
                                             Row(
                                                 Modifier
@@ -634,6 +715,93 @@ fun FullPlayer(
                                                     if (settings.ledDeckSparks) "Режим: Искры" else "Режим: Спектр",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = c.accent,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            }
+                                        } else if (vizType == VisualizerType.MIRROR) {
+                                            Row(
+                                                Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(8.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Row(
+                                                    Modifier
+                                                        .clip(RoundedCornerShape(50))
+                                                        .background(if (horizonGameMode) c.accent else Color(0xCC0D1322))
+                                                        .border(1.dp, if (horizonGameMode) c.accent else c.border, RoundedCornerShape(50))
+                                                        .clickable {
+                                                            horizonGameMode = !horizonGameMode
+                                                            gameResetKey++
+                                                            gameHud = RhythmHudSnapshot()
+                                                        }
+                                                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                ) {
+                                                    Icon(
+                                                        Icons.Rounded.SportsEsports,
+                                                        null,
+                                                        tint = if (horizonGameMode) c.onAccent else c.accent,
+                                                        modifier = Modifier.size(14.dp),
+                                                    )
+                                                    Text(
+                                                        if (horizonGameMode) "Игра: Вкл" else "Играть",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = if (horizonGameMode) c.onAccent else c.accent,
+                                                        fontWeight = FontWeight.Bold,
+                                                    )
+                                                }
+                                                Row(
+                                                    Modifier
+                                                        .clip(RoundedCornerShape(50))
+                                                        .background(Color(0xCC0D1322))
+                                                        .border(1.dp, c.border, RoundedCornerShape(50))
+                                                        .clickable {
+                                                            rhythmAutoMode = false
+                                                            gameResetKey++
+                                                            gameHud = RhythmHudSnapshot()
+                                                            vm.setVisualizer(VisualizerType.RHYTHM)
+                                                        }
+                                                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    Text(
+                                                        "Круги",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = Color(0xFFFDE047),
+                                                        fontWeight = FontWeight.Bold,
+                                                    )
+                                                }
+                                            }
+                                        } else if (vizType == VisualizerType.RHYTHM) {
+                                            Row(
+                                                Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(8.dp)
+                                                    .clip(RoundedCornerShape(50))
+                                                    .background(if (!rhythmAutoMode) c.accent else Color(0xCC0D1322))
+                                                    .border(1.dp, if (!rhythmAutoMode) c.accent else c.border, RoundedCornerShape(50))
+                                                    .clickable {
+                                                        rhythmAutoMode = !rhythmAutoMode
+                                                        gameResetKey++
+                                                        gameHud = RhythmHudSnapshot()
+                                                    }
+                                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.SportsEsports,
+                                                    null,
+                                                    tint = if (!rhythmAutoMode) c.onAccent else c.accent,
+                                                    modifier = Modifier.size(14.dp),
+                                                )
+                                                Text(
+                                                    if (!rhythmAutoMode) "Режим: Игра" else "Режим: Авто",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (!rhythmAutoMode) c.onAccent else c.accent,
                                                     fontWeight = FontWeight.Bold,
                                                 )
                                             }

@@ -82,6 +82,7 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Thunderstorm
 import androidx.compose.material.icons.rounded.Train
 import androidx.compose.material.icons.rounded.Tune
@@ -570,6 +571,7 @@ fun VisualizerPickerSheet(vm: MainViewModel, onDismiss: () -> Unit) {
                                         VisualizerType.PARTICLES -> Icons.Rounded.NightsStay
                                         VisualizerType.MIRROR -> Icons.Rounded.Air
                                         VisualizerType.BAND -> Icons.Rounded.MusicNote
+                                        VisualizerType.RHYTHM -> Icons.Rounded.SportsEsports
                                     },
                                     null,
                                     tint = if (sel) c.onAccent else c.accent,

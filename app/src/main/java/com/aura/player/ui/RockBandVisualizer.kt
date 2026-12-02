@@ -18,51 +18,44 @@ import kotlin.math.min
 import kotlin.math.sin
 
 // =================================================================================================
-// 10. «Рок-банда» (ПОЛНОСТЬЮ ПЕРЕГЕНЕРИРОВАННАЯ СЦЕНА V2.0):
-// • Слева — Таракан-барабанщик в неоновых очках за двойной рок-установкой (бас + барабаны)
-// • В центре — Серый шотландский вислоухий кот-вокалист в косухе у ретро-микрофона (вокал)
-// • Справа — Белый крыс-гитарист в рокерской бандане с электрогитарой Flying-V (гитарные частоты)
+// 10. «Рок-банда» V3.0 — ПОЛНОСТЬЮ НОВАЯ СЦЕНА И ПЕРСОНАЖИ С НУЛЯ:
+// • Задник: гигантская живая LED-стена эквалайзера + 3 неоновых подиума + лазерная сцена
+// • Слева: Таракан-барабанщик в кибер-визоре за неоновой ударной установкой (барабаны и бас)
+// • В центре: Серый вислоухий певец в неоновом бомбере с беспроводным микрофоном (вокал)
+// • Справа: Белый крыс в наушниках за двухъярусным световым СИНТЕЗАТОРОМ (синтезатор/мелодия)
 // =================================================================================================
 
 internal fun DrawScope.drawRockBand(a: FrequencyAnalyzer, p: VizPalette, large: Boolean) {
     val w = size.width
     val h = size.height
 
-    val drumCol = Color(0xFFFF9F1C)   // янтарно-огненный свет барабанщика
-    val vocalCol = Color(0xFF38BDF8)  // небесно-неоновый свет вокалиста
-    val guitarCol = Color(0xFFF43F5E) // малиново-электрический свет гитариста
+    val drumCol = Color(0xFFFF9F1C)   // янтарь — Таракан на барабанах
+    val vocalCol = Color(0xFF38BDF8)  // циан — Серый вислоухий певец
+    val synthCol = Color(0xFFE879F9)  // неоновый фиолет/маджента — Белый крыс на синтезаторе
 
     if (!large) {
-        // Компактная живая сцена для мини-полоски: 3 прожектора + 3 частотных столбика (Барабаны / Вокал / Гитара)
+        // Компактная 3-канальная мини-сцена (Барабаны / Вокал / Синтезатор)
         val segW = w / 3f
-        val vals = floatArrayOf(a.drumsLevel, a.vocalLevel, a.guitarLevel)
-        val cols = arrayOf(drumCol, vocalCol, guitarCol)
+        val levels = floatArrayOf(a.drumsLevel, a.vocalLevel, a.guitarLevel)
+        val cols = arrayOf(drumCol, vocalCol, synthCol)
         for (i in 0..2) {
             val cx = segW * (i + 0.5f)
-            val lv = vals[i].coerceIn(0f, 1f)
+            val lv = levels[i].coerceIn(0f, 1f)
             val col = cols[i]
-            // Луч прожектора сверху
-            val cone = Path().apply {
-                moveTo(cx - 4f, 0f)
-                lineTo(cx + 4f, 0f)
-                lineTo(cx + segW * 0.44f, h)
-                lineTo(cx - segW * 0.44f, h)
-                close()
-            }
-            drawPath(
-                cone,
-                Brush.verticalGradient(listOf(col.copy(alpha = 0.08f + lv * 0.34f), Color.Transparent), 0f, h),
+            drawCircle(
+                Brush.radialGradient(listOf(col.copy(alpha = 0.20f + lv * 0.45f), Color.Transparent), Offset(cx, h * 0.5f), segW * 0.5f),
+                segW * 0.5f,
+                Offset(cx, h * 0.5f),
             )
-            // Мини-эквалайзер 5 полосок для каждого участника
-            val bars = 5
-            val bw = (segW * 0.58f) / bars
-            val bx0 = cx - (bars * bw) * 0.5f
+            val bars = 6
+            val bw = (segW * 0.62f) / bars
+            val x0 = cx - bars * bw * 0.5f
             for (b in 0 until bars) {
-                val bell = 1f - abs(b - 2) * 0.22f
-                val bh = (h * (0.14f + lv * 0.72f * bell)).coerceIn(3f, h * 0.86f)
+                val shape = 1f - abs(b - 2.5f) * 0.22f
+                val bh = (h * (0.14f + lv * 0.76f * shape)).coerceIn(3f, h * 0.88f)
                 drawRoundRect(
-                    col.copy(alpha = 0.45f + lv * 0.55f),
-                    Offset(bx0 + b * bw + 1f, h - bh),
+                    col.copy(alpha = 0.5f + lv * 0.5f),
+                    Offset(x0 + b * bw + 1f, h * 0.5f - bh * 0.5f),
                     Size((bw - 2f).coerceAtLeast(2f), bh),
                     CornerRadius(3f),
                 )
@@ -72,92 +65,110 @@ internal fun DrawScope.drawRockBand(a: FrequencyAnalyzer, p: VizPalette, large: 
     }
 
     val floorY = h * 0.77f
-    val unit = min(w, h) * 0.01f // адаптивная единица масштаба (1% от меньшей стороны)
+    val u = min(w, h) * 0.01f
 
-    // 1. Ночной концертный фон + неоновая арка сцены
+    // 1. Футуристический тёмный концертный зал
     drawRect(
         Brush.verticalGradient(
-            listOf(Color(0xFF060814), Color(0xFF10132A), Color(0xFF1A1128), Color(0xFF0A0A12)),
-            startY = 0f,
-            endY = h,
+            listOf(Color(0xFF040610), Color(0xFF0D1026), Color(0xFF170D2C), Color(0xFF070912)),
+            0f,
+            h,
         ),
     )
 
-    // Неоновая дуга на заднике сцены (пульсирует в такт общей энергии)
-    val archR = w * 0.38f
-    val archCenter = Offset(w * 0.5f, floorY - h * 0.02f)
-    drawArc(
-        color = lerp(vocalCol, guitarCol, 0.45f).copy(alpha = 0.16f + a.energy * 0.25f),
-        startAngle = 185f,
-        sweepAngle = 170f,
-        useCenter = false,
-        topLeft = Offset(archCenter.x - archR, archCenter.y - archR * 0.85f),
-        size = Size(archR * 2f, archR * 1.7f),
-        style = Stroke(width = 6f * (0.8f + a.bassPulse * 0.4f)),
+    // 2. ГИГАНТСКАЯ LED-СТЕНА ЭКВАЛАЙЗЕРА НА ЗАДНИКЕ СЦЕНЫ (реагирует на реальный спектр!)
+    val wallCols = 16
+    val wallPad = w * 0.06f
+    val wallW = w - wallPad * 2f
+    val colStep = wallW / wallCols
+    val wallTop = h * 0.09f
+    val wallBot = floorY - h * 0.04f
+    val wallH = wallBot - wallTop
+
+    drawRoundRect(
+        Color(0xFF080C18).copy(alpha = 0.82f),
+        Offset(wallPad - 6f, wallTop - 6f),
+        Size(wallW + 12f, wallH + 12f),
+        CornerRadius(12f),
     )
-    drawArc(
-        color = Color.White.copy(alpha = 0.25f + a.bassPulse * 0.35f),
-        startAngle = 185f,
-        sweepAngle = 170f,
-        useCenter = false,
-        topLeft = Offset(archCenter.x - archR, archCenter.y - archR * 0.85f),
-        size = Size(archR * 2f, archR * 1.7f),
-        style = Stroke(width = 1.8f),
+    drawRoundRect(
+        Color(0xFF28344E),
+        Offset(wallPad - 6f, wallTop - 6f),
+        Size(wallW + 12f, wallH + 12f),
+        CornerRadius(12f),
+        style = Stroke(1.6f),
     )
 
-    // 2. Подиум сцены (дерево/металл с неоновой кромкой и перспективной разметкой)
+    for (c in 0 until wallCols) {
+        val lv = a.levels[(c * a.bands / wallCols).coerceIn(0, a.bands - 1)]
+        val segs = 10
+        val lit = (lv * segs + 0.15f).toInt().coerceIn(0, segs)
+        val cx = wallPad + c * colStep + 2.5f
+        val cw = (colStep - 5f).coerceAtLeast(3f)
+        val sh = (wallH / segs) - 2.5f
+        val col = when {
+            c < 5 -> drumCol
+            c < 11 -> vocalCol
+            else -> synthCol
+        }
+        for (r in 0 until segs) {
+            val sy = wallBot - (r + 1) * (wallH / segs) + 1.2f
+            val on = r < lit
+            drawRoundRect(
+                if (on) col.copy(alpha = 0.20f + (r.toFloat() / segs) * 0.30f) else Color(0xFF101728).copy(alpha = 0.45f),
+                Offset(cx, sy),
+                Size(cw, sh.coerceAtLeast(2f)),
+                CornerRadius(2.5f),
+            )
+        }
+    }
+
+    // 3. Потолочные лазерные лучи (качаются в такт музыке)
+    for (l in 0..3) {
+        val sx = w * (0.14f + l * 0.24f)
+        val swing = sin(a.phase * (1.3f + l * 0.25f) + l) * w * 0.18f
+        val lCol = when (l % 3) { 0 -> drumCol; 1 -> vocalCol; else -> synthCol }
+        drawLine(
+            Brush.verticalGradient(listOf(lCol.copy(alpha = 0.45f + a.energy * 0.35f), Color.Transparent), 0f, floorY),
+            Offset(sx, h * 0.03f),
+            Offset(sx + swing, floorY),
+            strokeWidth = 2.0f,
+        )
+    }
+
+    // 4. Неоновый сценический пол + перспективная сетка + 3 светящихся подиума под музыкантами
     drawRect(
-        Brush.verticalGradient(
-            listOf(Color(0xFF1D2236), Color(0xFF0E1220), Color(0xFF05070D)),
-            startY = floorY,
-            endY = h,
-        ),
+        Brush.verticalGradient(listOf(Color(0xFF171D34), Color(0xFF090C18)), floorY, h),
         Offset(0f, floorY),
         Size(w, h - floorY),
     )
+    for (g in -5..5) {
+        drawLine(
+            Color(0xFF38BDF8).copy(alpha = 0.14f),
+            Offset(w * 0.5f + g * w * 0.07f, floorY),
+            Offset(w * 0.5f + g * w * 0.16f, h),
+            strokeWidth = 1.1f,
+        )
+    }
     drawLine(
-        Brush.horizontalGradient(listOf(drumCol.copy(alpha = 0.6f), vocalCol, guitarCol.copy(alpha = 0.6f))),
+        Brush.horizontalGradient(listOf(drumCol, vocalCol, synthCol)),
         Offset(0f, floorY),
         Offset(w, floorY),
         strokeWidth = 2.4f,
     )
 
-    // 3. Гигантские концертные колонки (Marshall-стеки) по бокам сцены — динамики пульсируют на басе!
-    drawSpeakerStack(Offset(w * 0.02f, floorY - h * 0.44f), w * 0.115f, h * 0.44f, a.drumKick, drumCol)
-    drawSpeakerStack(Offset(w * 0.865f, floorY - h * 0.44f), w * 0.115f, h * 0.44f, a.drumKick, guitarCol)
+    val drumX = w * 0.21f
+    val singerX = w * 0.50f
+    val synthX = w * 0.79f
 
-    // 4. Верхняя ферма освещения + 3 индивидуальных частотных прожектора
-    drawRect(Color(0xFF1A2033), Offset(0f, h * 0.025f), Size(w, h * 0.032f))
-    for (tx in 0..12) {
-        val x0 = tx * (w / 12f)
-        drawLine(Color(0xFF334155), Offset(x0, h * 0.025f), Offset(x0 + w / 24f, h * 0.057f), strokeWidth = 1.2f)
-        drawLine(Color(0xFF334155), Offset(x0 + w / 24f, h * 0.057f), Offset(x0 + w / 12f, h * 0.025f), strokeWidth = 1.2f)
-    }
+    drawNeonPodium(Offset(drumX, floorY + 2.2f * u), 14.5f * u, 3.0f * u, drumCol, a.drumsLevel)
+    drawNeonPodium(Offset(singerX, floorY + 4.0f * u), 13.5f * u, 3.0f * u, vocalCol, a.vocalLevel)
+    drawNeonPodium(Offset(synthX, floorY + 2.6f * u), 14.5f * u, 3.0f * u, synthCol, a.guitarLevel)
 
-    val drumX = w * 0.23f
-    val catX = w * 0.50f
-    val ratX = w * 0.77f
-
-    drawStageSpotlight(drumX, h * 0.055f, floorY + h * 0.04f, w * 0.17f, drumCol, 0.14f + a.drumsLevel * 0.45f)
-    drawStageSpotlight(catX, h * 0.055f, floorY + h * 0.05f, w * 0.18f, vocalCol, 0.14f + a.vocalLevel * 0.48f)
-    drawStageSpotlight(ratX, h * 0.055f, floorY + h * 0.04f, w * 0.17f, guitarCol, 0.14f + a.guitarLevel * 0.46f)
-
-    // Лёгкий сценический дым/туман у пола
-    drawOval(
-        Brush.radialGradient(
-            listOf(vocalCol.copy(alpha = 0.08f + a.energy * 0.09f), Color.Transparent),
-            Offset(w * 0.5f, floorY + h * 0.03f),
-            w * 0.48f,
-        ),
-        topLeft = Offset(w * 0.05f, floorY - h * 0.06f),
-        size = Size(w * 0.90f, h * 0.18f),
-    )
-
-    // 5. ТРИ ПЕРЕГЕНЕРИРОВАННЫХ УЧАСТНИКА РОК-БАНДЫ
-    // А) Таракан за барабанной установкой (слева — реагирует на барабаны и бас)
-    drawNewCockroachDrummer(
-        base = Offset(drumX, floorY + unit * 1.4f),
-        u = unit,
+    // 5. ТРИ ПОЛНОСТЬЮ НОВЫХ УЧАСТНИКА РОК-БАНДЫ V3.0
+    drawCyberCockroachDrummer(
+        base = Offset(drumX, floorY + 1.8f * u),
+        u = u,
         level = a.drumsLevel,
         kick = a.drumKick,
         snare = a.drumSnare,
@@ -167,10 +178,9 @@ internal fun DrawScope.drawRockBand(a: FrequencyAnalyzer, p: VizPalette, large: 
         accent = drumCol,
     )
 
-    // Б) Серый шотландский вислоухий кот с ретро-микрофоном (в центре — реагирует на вокал)
-    drawNewScottishFoldCat(
-        base = Offset(catX, floorY + unit * 3.0f),
-        u = unit,
+    drawCyberFoldSinger(
+        base = Offset(singerX, floorY + 3.6f * u),
+        u = u,
         vocal = a.vocalLevel,
         mouth = a.vocalMouth,
         notePhase = a.vocalNotePhase,
@@ -178,85 +188,34 @@ internal fun DrawScope.drawRockBand(a: FrequencyAnalyzer, p: VizPalette, large: 
         accent = vocalCol,
     )
 
-    // В) Белый крыс с электрогитарой Flying-V (справа — реагирует на гитарные частоты)
-    drawNewWhiteRatGuitarist(
-        base = Offset(ratX, floorY + unit * 2.4f),
-        u = unit,
-        guitar = a.guitarLevel,
+    drawWhiteRatSynthesizer(
+        base = Offset(synthX, floorY + 2.2f * u),
+        u = u,
+        synth = a.guitarLevel,
         strum = a.guitarStrum,
-        gPhase = a.guitarPhase,
+        sPhase = a.guitarPhase,
         phase = a.phase,
-        accent = guitarCol,
+        accent = synthCol,
     )
-
-    // 6. Тёмный силуэт прыгающей толпы фанатов у самого нижнего края сцены
-    drawCrowdSilhouettes(w, h, a.bassPulse, a.phase)
 }
 
-private fun DrawScope.drawSpeakerStack(topLeft: Offset, sw: Float, sh: Float, kick: Float, glowCol: Color) {
-    val cr = CornerRadius(6f)
-    // Корпус стека
-    drawRoundRect(Color(0xFF141824), topLeft, Size(sw, sh), cr)
-    drawRoundRect(Color(0xFF2D3748), topLeft, Size(sw, sh), cr, style = Stroke(1.6f))
-    // Золотая полоска Marshall посередине
-    drawLine(Color(0xFFD4AF37).copy(alpha = 0.7f), Offset(topLeft.x + 3f, topLeft.y + sh * 0.48f), Offset(topLeft.x + sw - 3f, topLeft.y + sh * 0.48f), strokeWidth = 1.6f)
-
-    // Два крупных динамика (верхний и нижний)
-    val rBase = sw * 0.34f
-    val centers = listOf(
-        Offset(topLeft.x + sw * 0.5f, topLeft.y + sh * 0.25f),
-        Offset(topLeft.x + sw * 0.5f, topLeft.y + sh * 0.73f),
-    )
-    centers.forEach { c ->
-        val r = rBase * (1f + kick * 0.14f)
-        if (kick > 0.15f) {
-            drawCircle(
-                Brush.radialGradient(listOf(glowCol.copy(alpha = kick * 0.35f), Color.Transparent), c, r * 1.8f),
-                r * 1.8f,
-                c,
-            )
-        }
-        drawCircle(Color(0xFF0A0D14), r * 1.08f, c)
-        drawCircle(Color(0xFF334155), r, c, style = Stroke(2.2f))
-        drawCircle(Color(0xFF1E293B), r * 0.72f, c)
-        drawCircle(lerp(Color(0xFF475569), glowCol, kick * 0.65f), r * 0.32f, c)
-    }
-}
-
-private fun DrawScope.drawStageSpotlight(srcX: Float, srcY: Float, floorY: Float, halfSpread: Float, col: Color, alpha: Float) {
-    val clamped = alpha.coerceIn(0.05f, 0.65f)
-    val beam = Path().apply {
-        moveTo(srcX - 6f, srcY)
-        lineTo(srcX + 6f, srcY)
-        lineTo(srcX + halfSpread, floorY)
-        lineTo(srcX - halfSpread, floorY)
-        close()
-    }
-    drawPath(
-        beam,
-        Brush.verticalGradient(
-            listOf(col.copy(alpha = clamped * 0.9f), col.copy(alpha = clamped * 0.22f), Color.Transparent),
-            startY = srcY,
-            endY = floorY,
-        ),
-    )
-    // Световое пятно на полу сцены
+private fun DrawScope.drawNeonPodium(center: Offset, rx: Float, ry: Float, col: Color, energy: Float) {
     drawOval(
-        Brush.radialGradient(
-            listOf(col.copy(alpha = clamped * 0.68f), Color.Transparent),
-            Offset(srcX, floorY),
-            halfSpread * 0.95f,
-        ),
-        topLeft = Offset(srcX - halfSpread * 0.95f, floorY - halfSpread * 0.20f),
-        size = Size(halfSpread * 1.9f, halfSpread * 0.40f),
+        Brush.radialGradient(listOf(col.copy(alpha = 0.22f + energy * 0.45f), Color.Transparent), center, rx * 1.2f),
+        Offset(center.x - rx * 1.2f, center.y - ry * 1.3f),
+        Size(rx * 2.4f, ry * 2.6f),
     )
-    // Корпус прожектора на ферме
-    drawRoundRect(Color(0xFF0F172A), Offset(srcX - 7f, srcY - 5f), Size(14f, 9f), CornerRadius(3f))
-    drawCircle(lerp(col, Color.White, 0.55f), 3.6f, Offset(srcX, srcY + 3f))
+    drawOval(Color(0xFF0E1424), Offset(center.x - rx, center.y - ry), Size(rx * 2f, ry * 2f))
+    drawOval(
+        lerp(col, Color.White, energy * 0.55f),
+        Offset(center.x - rx, center.y - ry),
+        Size(rx * 2f, ry * 2f),
+        style = Stroke(2.2f + energy * 1.2f),
+    )
 }
 
-// ======================= 1. НОВЫЙ ТАРАКАН-БАРАБАНЩИК =======================
-private fun DrawScope.drawNewCockroachDrummer(
+// ======================= 1. НОВЫЙ ТАРАКАН-БАРАБАНЩИК (V3 КИБЕР-УСТАНОВКА) =======================
+private fun DrawScope.drawCyberCockroachDrummer(
     base: Offset,
     u: Float,
     level: Float,
@@ -269,204 +228,127 @@ private fun DrawScope.drawNewCockroachDrummer(
 ) {
     val bx = base.x
     val by = base.y
-    val bob = (kick * 2.2f + sin(phase * 6f) * level * 1.1f) * u
-    val chitinDark = Color(0xFF4A210D)
-    val chitinMid = Color(0xFF8B3E16)
-    val chitinLight = Color(0xFFC86D2D)
+    val groove = (kick * 2.1f + sin(phase * 6.2f) * level * 1.0f) * u
 
-    // --- А) Стойки и 3 золотые тарелки (слева крэш, справа райд, сбоку хай-хэт) ---
-    val standCol = Color(0xFF94A3B8)
-    val leftCym = Offset(bx - 12.5f * u, by - 22.5f * u)
-    val rightCym = Offset(bx + 12.8f * u, by - 21.5f * u)
-    val hiHat = Offset(bx - 15.5f * u, by - 13.5f * u)
+    val shellDark = Color(0xFF3E1908)
+    val shellMid = Color(0xFF7C3211)
+    val shellBright = Color(0xFFCA6626)
 
-    drawLine(standCol, Offset(leftCym.x, by - 1f * u), leftCym, strokeWidth = 2.0f)
-    drawLine(standCol, Offset(rightCym.x, by - 1f * u), rightCym, strokeWidth = 2.0f)
-    drawLine(standCol, Offset(hiHat.x, by - 1f * u), hiHat, strokeWidth = 1.8f)
+    // --- Неоновые стойки тарелок ---
+    val leftCym = Offset(bx - 12.2f * u, by - 23.0f * u)
+    val rightCym = Offset(bx + 12.2f * u, by - 22.0f * u)
+    drawLine(Color(0xFF64748B), Offset(leftCym.x, by - 0.5f * u), leftCym, strokeWidth = 2.0f)
+    drawLine(Color(0xFF64748B), Offset(rightCym.x, by - 0.5f * u), rightCym, strokeWidth = 2.0f)
 
-    // --- Б) Сам таракан за установкой (сидит за барабанами) ---
-    val torsoCenter = Offset(bx, by - 17.5f * u + bob * 0.5f)
-    val headCenter = Offset(bx, by - 25.0f * u + bob)
+    // --- Таракан в футуристичном рок-образе (сидит за кибер-установкой) ---
+    val torso = Offset(bx, by - 18.0f * u + groove * 0.5f)
+    val head = Offset(bx, by - 25.8f * u + groove)
 
-    // Нижние/средние лапки таракана (6 суставчатых лапок: 2 пары по бокам + 1 пара держит палочки!)
-    for (side in listOf(-1f, 1f)) {
-        val hip = Offset(torsoCenter.x + side * 4.2f * u, torsoCenter.y + 1.2f * u)
-        val knee = Offset(torsoCenter.x + side * 8.2f * u, torsoCenter.y - 0.5f * u)
-        val foot = Offset(torsoCenter.x + side * 9.5f * u, torsoCenter.y + 4.8f * u)
-        drawLine(chitinDark, hip, knee, strokeWidth = 2.4f, cap = StrokeCap.Round)
-        drawLine(chitinDark, knee, foot, strokeWidth = 2.0f, cap = StrokeCap.Round)
-    }
-
-    // Блестящий сегментированный панцирь груди и плеч (в рокерской куртке/наплечниках)
-    drawOval(
-        Brush.verticalGradient(listOf(chitinLight, chitinMid, chitinDark), torsoCenter.y - 6f * u, torsoCenter.y + 7f * u),
-        topLeft = Offset(torsoCenter.x - 5.8f * u, torsoCenter.y - 5.5f * u),
-        size = Size(11.6f * u, 12.5f * u),
+    // Сегментированный хитиновый торс с неоновой полосой-бронёй
+    drawRoundRect(
+        Brush.verticalGradient(listOf(shellBright, shellMid, shellDark), torso.y - 6f * u, torso.y + 7f * u),
+        Offset(torso.x - 5.4f * u, torso.y - 5.6f * u),
+        Size(10.8f * u, 12.0f * u),
+        CornerRadius(16f),
     )
-    // Сегменты хитина на груди
-    for (seg in -1..1) {
-        val sy = torsoCenter.y + seg * 2.5f * u
-        drawArc(
-            chitinDark.copy(alpha = 0.65f),
-            startAngle = 15f,
-            sweepAngle = 150f,
-            useCenter = false,
-            topLeft = Offset(torsoCenter.x - 4.8f * u, sy - 1.5f * u),
-            size = Size(9.6f * u, 3.2f * u),
-            style = Stroke(1.6f),
-        )
-    }
+    drawLine(accent.copy(alpha = 0.85f), Offset(torso.x, torso.y - 4.8f * u), Offset(torso.x, torso.y + 3.5f * u), strokeWidth = 2.2f, cap = StrokeCap.Round)
 
-    // Голова таракана (овальный хитиновый щиток + рокерский хохолок)
-    val headW = 8.4f * u
-    val headH = 7.4f * u
-    drawOval(
-        Brush.radialGradient(listOf(chitinLight, chitinMid, chitinDark), headCenter, headW * 0.7f),
-        topLeft = Offset(headCenter.x - headW * 0.5f, headCenter.y - headH * 0.5f),
-        size = Size(headW, headH),
-    )
-    // Панк-хохолок на макушке
-    val mohawk = Path().apply {
-        moveTo(headCenter.x - 2.2f * u, headCenter.y - headH * 0.42f)
-        lineTo(headCenter.x - 1.0f * u, headCenter.y - headH * 0.85f)
-        lineTo(headCenter.x + 0.2f * u, headCenter.y - headH * 0.52f)
-        lineTo(headCenter.x + 1.4f * u, headCenter.y - headH * 0.82f)
-        lineTo(headCenter.x + 2.4f * u, headCenter.y - headH * 0.42f)
-        close()
-    }
-    drawPath(mohawk, accent)
-
-    // Длинные пружинистые усы-антенны (динамично качаются при каждом ударе!)
+    // Нижняя пара лап по бокам
     for (side in listOf(-1f, 1f)) {
-        val whip = (if (side < 0) leftStick else rightStick) * 4.5f * u + sin(phase * 7f + side) * (1.5f * u * (0.3f + level))
-        val antPath = Path().apply {
-            moveTo(headCenter.x + side * 2.2f * u, headCenter.y - 3.0f * u)
-            quadraticBezierTo(
-                headCenter.x + side * 7.8f * u,
-                headCenter.y - 10.5f * u - whip,
-                headCenter.x + side * 12.5f * u,
-                headCenter.y - 7.5f * u - whip * 0.5f,
-            )
+        drawLine(shellMid, Offset(torso.x + side * 5.0f * u, torso.y + 1.5f * u), Offset(torso.x + side * 8.6f * u, torso.y + 4.2f * u), strokeWidth = 2.4f, cap = StrokeCap.Round)
+    }
+
+    // Новая стилизованная голова таракана
+    drawOval(
+        Brush.radialGradient(listOf(shellBright, shellMid, shellDark), head, 6.2f * u),
+        Offset(head.x - 4.6f * u, head.y - 3.8f * u),
+        Size(9.2f * u, 7.6f * u),
+    )
+    // Неоновый ирокез-гребень
+    for (sp in -1..1) {
+        val sx = head.x + sp * 1.4f * u
+        drawLine(lerp(accent, Color.White, 0.3f), Offset(sx, head.y - 3.4f * u), Offset(sx + sp * 0.8f * u, head.y - 6.4f * u), strokeWidth = 2.2f, cap = StrokeCap.Round)
+    }
+
+    // Длинные живые усы-антенны (пружинят в такт ударам!)
+    for (side in listOf(-1f, 1f)) {
+        val whip = (if (side < 0) leftStick else rightStick) * 4.6f * u + sin(phase * 7.5f + side) * (1.4f * u)
+        val ant = Path().apply {
+            moveTo(head.x + side * 2.0f * u, head.y - 3.2f * u)
+            quadraticTo(head.x + side * 7.5f * u, head.y - 11.0f * u - whip, head.x + side * 12.8f * u, head.y - 8.2f * u - whip * 0.4f)
         }
-        drawPath(antPath, chitinLight, style = Stroke(1.8f, cap = StrokeCap.Round))
+        drawPath(ant, shellBright, style = Stroke(1.9f, cap = StrokeCap.Round))
+        drawCircle(accent, 0.8f * u, Offset(head.x + side * 12.8f * u, head.y - 8.2f * u - whip * 0.4f))
     }
 
-    // Крутые неоновые рок-очки таракана
-    val glassY = headCenter.y - 0.5f * u
-    val lensCol = lerp(Color(0xFF0EA5E9), accent, 0.45f + snare * 0.4f)
-    drawRoundRect(Color(0xFF090D16), Offset(headCenter.x - 4.3f * u, glassY - 1.6f * u), Size(3.9f * u, 2.8f * u), CornerRadius(3f))
-    drawRoundRect(Color(0xFF090D16), Offset(headCenter.x + 0.4f * u, glassY - 1.6f * u), Size(3.9f * u, 2.8f * u), CornerRadius(3f))
-    drawRoundRect(lensCol, Offset(headCenter.x - 3.9f * u, glassY - 1.2f * u), Size(3.1f * u, 2.0f * u), CornerRadius(2f))
-    drawRoundRect(lensCol, Offset(headCenter.x + 0.8f * u, glassY - 1.2f * u), Size(3.1f * u, 2.0f * u), CornerRadius(2f))
-    drawLine(Color(0xFF090D16), Offset(headCenter.x - 0.4f * u, glassY - 0.5f * u), Offset(headCenter.x + 0.4f * u, glassY - 0.5f * u), strokeWidth = 2f)
-    // Блик на очках
-    drawLine(Color.White.copy(alpha = 0.85f), Offset(headCenter.x - 3.3f * u, glassY - 0.7f * u), Offset(headCenter.x - 2.0f * u, glassY - 0.7f * u), strokeWidth = 1.4f)
-    drawLine(Color.White.copy(alpha = 0.85f), Offset(headCenter.x + 1.4f * u, glassY - 0.7f * u), Offset(headCenter.x + 2.7f * u, glassY - 0.7f * u), strokeWidth = 1.4f)
-
-    // Ухмылка барабанщика
-    drawArc(
-        Color(0xFFFFE4C4),
-        startAngle = 15f,
-        sweepAngle = 150f,
-        useCenter = false,
-        topLeft = Offset(headCenter.x - 1.8f * u, headCenter.y + 1.0f * u),
-        size = Size(3.6f * u, 1.8f * u),
-        style = Stroke(1.6f, cap = StrokeCap.Round),
+    // Цельный светящийся КИБЕР-ВИЗОР (широкий неоновый экран-очки)
+    val visorCol = lerp(Color(0xFF22D3EE), accent, 0.45f + snare * 0.45f)
+    drawRoundRect(Color(0xFF070B14), Offset(head.x - 4.6f * u, head.y - 1.9f * u), Size(9.2f * u, 3.0f * u), CornerRadius(6f))
+    drawRoundRect(
+        Brush.horizontalGradient(listOf(accent, visorCol, Color.White, visorCol, accent), head.x - 4.2f * u, head.x + 4.2f * u),
+        Offset(head.x - 4.1f * u, head.y - 1.4f * u),
+        Size(8.2f * u, 2.0f * u),
+        CornerRadius(5f),
     )
 
-    // --- В) Передние лапки и СВЕТЯЩИЕСЯ БАРАБАННЫЕ ПАЛОЧКИ ---
-    val leftHand = Offset(bx - 6.8f * u, by - 14.5f * u - leftStick * 4.8f * u)
-    val rightHand = Offset(bx + 6.8f * u, by - 14.5f * u - rightStick * 4.8f * u)
-    // Руки от плеч к кистям
-    drawLine(chitinMid, Offset(torsoCenter.x - 4.8f * u, torsoCenter.y - 2.5f * u), leftHand, strokeWidth = 3.0f, cap = StrokeCap.Round)
-    drawLine(chitinMid, Offset(torsoCenter.x + 4.8f * u, torsoCenter.y - 2.5f * u), rightHand, strokeWidth = 3.0f, cap = StrokeCap.Round)
-    drawCircle(chitinLight, 1.4f * u, leftHand)
-    drawCircle(chitinLight, 1.4f * u, rightHand)
+    // 2 пары передних лапок с 2 парами светящихся лазерных палочек!
+    val lh = Offset(bx - 6.8f * u, by - 15.0f * u - leftStick * 4.5f * u)
+    val rh = Offset(bx + 6.8f * u, by - 15.0f * u - rightStick * 4.5f * u)
+    drawLine(shellBright, Offset(torso.x - 4.8f * u, torso.y - 2.6f * u), lh, strokeWidth = 2.8f, cap = StrokeCap.Round)
+    drawLine(shellBright, Offset(torso.x + 4.8f * u, torso.y - 2.6f * u), rh, strokeWidth = 2.8f, cap = StrokeCap.Round)
 
-    // Палочки: при ударе резко бьют по тарелке / рабочему барабану!
-    val leftTip = if (leftStick > 0.35f) Offset(bx - 10.5f * u, by - 21.5f * u + leftStick * 2f * u)
-    else Offset(bx - 3.0f * u, by - 13.0f * u - leftStick * 7f * u)
-    val rightTip = if (rightStick > 0.35f) Offset(bx + 10.8f * u, by - 20.5f * u + rightStick * 2f * u)
-    else Offset(bx + 3.2f * u, by - 13.0f * u - rightStick * 7f * u)
+    val lTip = if (leftStick > 0.32f) Offset(bx - 10.6f * u, by - 22.0f * u + leftStick * 1.8f * u) else Offset(bx - 4.2f * u, by - 11.8f * u - leftStick * 6.5f * u)
+    val rTip = if (rightStick > 0.32f) Offset(bx + 10.6f * u, by - 21.2f * u + rightStick * 1.8f * u) else Offset(bx + 4.2f * u, by - 11.8f * u - rightStick * 6.5f * u)
+    drawLine(accent.copy(alpha = 0.55f), lh, lTip, strokeWidth = 4.6f, cap = StrokeCap.Round)
+    drawLine(Color.White, lh, lTip, strokeWidth = 2.0f, cap = StrokeCap.Round)
+    drawLine(accent.copy(alpha = 0.55f), rh, rTip, strokeWidth = 4.6f, cap = StrokeCap.Round)
+    drawLine(Color.White, rh, rTip, strokeWidth = 2.0f, cap = StrokeCap.Round)
 
-    val stickCol = Color(0xFFFFF3C4)
-    drawLine(accent.copy(alpha = 0.55f), leftHand, leftTip, strokeWidth = 4.2f, cap = StrokeCap.Round)
-    drawLine(stickCol, leftHand, leftTip, strokeWidth = 2.0f, cap = StrokeCap.Round)
-    drawLine(accent.copy(alpha = 0.55f), rightHand, rightTip, strokeWidth = 4.2f, cap = StrokeCap.Round)
-    drawLine(stickCol, rightHand, rightTip, strokeWidth = 2.0f, cap = StrokeCap.Round)
-
-    // --- Г) Новая рок-установка: 2 навесных тома, малый барабан и огромная бочка с молнией ---
-    // Томы
-    for (tx in listOf(-5.6f, 5.6f)) {
-        val tomC = Offset(bx + tx * u, by - 13.5f * u)
-        drawRoundRect(Color(0xFF7F1D1D), Offset(tomC.x - 3.6f * u, tomC.y - 2.4f * u), Size(7.2f * u, 4.8f * u), CornerRadius(4f))
-        drawOval(Color(0xFFF1F5F9), Offset(tomC.x - 3.6f * u, tomC.y - 3.2f * u), Size(7.2f * u, 2.2f * u))
-        drawOval(Color(0xFFCBD5E1), Offset(tomC.x - 3.6f * u, tomC.y - 3.2f * u), Size(7.2f * u, 2.2f * u), style = Stroke(1.4f))
+    // --- Новая электронно-неоновая ударная установка ---
+    // Боковые светящиеся пэды-барабаны
+    for (pair in listOf(-8.0f to snare, 8.0f to (snare * 0.8f + rightStick * 0.4f))) {
+        val px = bx + pair.first * u
+        val py = by - 11.2f * u
+        val hit = pair.second.coerceIn(0f, 1f)
+        drawOval(Color(0xFF111827), Offset(px - 3.9f * u, py - 2.0f * u), Size(7.8f * u, 4.0f * u))
+        drawOval(lerp(accent, Color.White, hit * 0.8f), Offset(px - 3.9f * u, py - 2.0f * u), Size(7.8f * u, 4.0f * u), style = Stroke(2.0f + hit * 1.5f))
+        if (hit > 0.25f) {
+            drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = hit * 0.65f), accent.copy(alpha = hit * 0.3f), Color.Transparent), Offset(px, py), 6.2f * u), 6.2f * u, Offset(px, py))
+        }
     }
 
-    // Малый барабан (Snare) справа с белой вспышкой на ударе
-    val snareC = Offset(bx + 8.6f * u, by - 8.2f * u)
-    drawRoundRect(Color(0xFFCBD5E1), Offset(snareC.x - 3.8f * u, snareC.y - 1.8f * u), Size(7.6f * u, 3.6f * u), CornerRadius(3f))
-    drawOval(if (snare > 0.3f) Color.White else Color(0xFFE2E8F0), Offset(snareC.x - 3.8f * u, snareC.y - 2.6f * u), Size(7.6f * u, 2.0f * u))
-    if (snare > 0.25f) {
-        drawCircle(
-            Brush.radialGradient(listOf(Color.White.copy(alpha = snare * 0.7f), accent.copy(alpha = snare * 0.3f), Color.Transparent), snareC, 6.5f * u),
-            6.5f * u,
-            snareC,
-        )
+    // Прозрачно-неоновая бас-бочка в центре с пульсирующими кольцами баса
+    val kickR = (6.8f + kick * 1.3f) * u
+    val kickC = Offset(bx, by - 6.8f * u)
+    if (kick > 0.14f) {
+        drawCircle(accent.copy(alpha = kick * 0.45f), kickR * (1.25f + kick * 0.45f), kickC, style = Stroke(2.2f))
     }
+    drawCircle(Color(0xFF0A0F1E), kickR, kickC)
+    drawCircle(lerp(accent, Color.White, kick * 0.6f), kickR, kickC, style = Stroke(3.0f))
+    drawCircle(accent.copy(alpha = 0.55f + kick * 0.4f), kickR * 0.58f, kickC, style = Stroke(1.8f))
+    drawCircle(lerp(accent, Color.White, kick * 0.8f), kickR * (0.20f + kick * 0.12f), kickC)
 
-    // Большая бас-бочка в центре (мощно пульсирует на drumKick!)
-    val kickR = (7.2f + kick * 1.15f) * u
-    val kickCenter = Offset(bx, by - 7.0f * u)
-    if (kick > 0.15f) {
-        drawCircle(
-            Brush.radialGradient(listOf(accent.copy(alpha = kick * 0.50f), Color.Transparent), kickCenter, kickR * 1.75f),
-            kickR * 1.75f,
-            kickCenter,
-        )
-    }
-    drawCircle(Color(0xFF991B1B), kickR * 1.07f, kickCenter)
-    drawCircle(Color(0xFF111827), kickR, kickCenter)
-    drawCircle(Color(0xFFE2E8F0), kickR * 0.96f, kickCenter, style = Stroke(2.2f))
-    // Неоновая молния рок-банды на пластике бочки
-    val bolt = Path().apply {
-        moveTo(kickCenter.x + 1.0f * u, kickCenter.y - 4.2f * u)
-        lineTo(kickCenter.x - 2.2f * u, kickCenter.y + 0.3f * u)
-        lineTo(kickCenter.x + 0.3f * u, kickCenter.y + 0.3f * u)
-        lineTo(kickCenter.x - 1.1f * u, kickCenter.y + 4.3f * u)
-        lineTo(kickCenter.x + 2.4f * u, kickCenter.y - 0.6f * u)
-        lineTo(kickCenter.x - 0.1f * u, kickCenter.y - 0.6f * u)
-        close()
-    }
-    drawPath(bolt, lerp(accent, Color.White, kick * 0.6f))
-
-    // 3 золотые тарелки (наклоняются и искрят при ударах!)
-    drawCymbal(leftCym, 5.2f * u, -14f - leftStick * 16f, leftStick, accent)
-    drawCymbal(rightCym, 5.4f * u, 14f + rightStick * 16f, rightStick, accent)
-    drawCymbal(hiHat, 3.8f * u, -4f + snare * 10f, snare * 0.7f, accent)
+    // 2 лазерные неоновые тарелки сверху
+    drawLaserCymbal(leftCym, 5.2f * u, -15f - leftStick * 18f, leftStick, accent)
+    drawLaserCymbal(rightCym, 5.2f * u, 15f + rightStick * 18f, rightStick, accent)
 }
 
-private fun DrawScope.drawCymbal(center: Offset, rx: Float, angleDeg: Float, hit: Float, glowCol: Color) {
-    rotate(angleDeg, center) {
-        if (hit > 0.25f) {
-            drawCircle(
-                Brush.radialGradient(listOf(Color.White.copy(alpha = hit * 0.6f), glowCol.copy(alpha = hit * 0.3f), Color.Transparent), center, rx * 1.6f),
-                rx * 1.6f,
-                center,
-            )
+private fun DrawScope.drawLaserCymbal(center: Offset, rx: Float, angle: Float, hit: Float, col: Color) {
+    rotate(angle, center) {
+        if (hit > 0.2f) {
+            drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = hit * 0.65f), col.copy(alpha = hit * 0.35f), Color.Transparent), center, rx * 1.6f), rx * 1.6f, center)
         }
         drawOval(
-            Brush.horizontalGradient(listOf(Color(0xFFB45309), Color(0xFFFDE047), Color(0xFFD97706)), center.x - rx, center.x + rx),
-            topLeft = Offset(center.x - rx, center.y - rx * 0.22f),
-            size = Size(rx * 2f, rx * 0.44f),
+            Brush.horizontalGradient(listOf(Color(0xFFD97706), Color(0xFFFEF08A), col), center.x - rx, center.x + rx),
+            Offset(center.x - rx, center.y - rx * 0.21f),
+            Size(rx * 2f, rx * 0.42f),
         )
-        drawCircle(Color(0xFFFEF08A), rx * 0.22f, Offset(center.x, center.y - rx * 0.08f))
+        drawOval(Color.White.copy(alpha = 0.6f + hit * 0.4f), Offset(center.x - rx, center.y - rx * 0.21f), Size(rx * 2f, rx * 0.42f), style = Stroke(1.2f))
     }
 }
 
-// ======================= 2. НОВЫЙ СЕРЫЙ ШОТЛАНДСКИЙ ВИСЛОУХИЙ КОТ-ВОКАЛИСТ =======================
-private fun DrawScope.drawNewScottishFoldCat(
+// ======================= 2. НОВЫЙ СЕРЫЙ ВИСЛОУХИЙ ПЕВЕЦ (V3 НЕОНОВЫЙ ФРОНТМЕН) =======================
+private fun DrawScope.drawCyberFoldSinger(
     base: Offset,
     u: Float,
     vocal: Float,
@@ -477,224 +359,137 @@ private fun DrawScope.drawNewScottishFoldCat(
 ) {
     val cx = base.x
     val by = base.y
-    val sway = sin(phase * 2.8f) * (1.6f * u * (0.25f + vocal * 0.9f))
-    val bob = sin(phase * 5.6f) * (0.9f * u * vocal)
+    val sway = sin(phase * 3.0f) * (1.8f * u * (0.25f + vocal))
+    val bounce = abs(sin(phase * 5.2f)) * (1.1f * u * vocal)
 
-    val furBase = Color(0xFF8C96A6)      // плюшевый дымчато-серый шотландский окрас
-    val furLight = Color(0xFFC0C9D6)     // светлые щёчки/грудка
-    val furDark = Color(0xFF566070)      // тени и полоски
-    val jacketCol = Color(0xFF141824)    // чёрная рок-косуха
+    val furMid = Color(0xFF94A3B8)    // бархатный серебристо-серый окрас
+    val furLight = Color(0xFFDCE4EE)  // светлые щёки и грудка
+    val furDark = Color(0xFF475569)   // тени и ушки
+    val hoodie = Color(0xFF111827)    // тёмный неоновый бомбер
 
-    // --- А) Хвост кота позади ---
-    val tailWag = sin(phase * 3.4f) * 3.2f * u
-    val tailPath = Path().apply {
-        moveTo(cx - 4f * u + sway * 0.4f, by - 5.5f * u)
-        quadraticBezierTo(cx - 12.5f * u, by - 7.5f * u + tailWag, cx - 10.5f * u, by - 14.5f * u + tailWag * 0.6f)
+    // Хвостик позади
+    val tailWag = sin(phase * 3.8f) * 3.0f * u
+    val tail = Path().apply {
+        moveTo(cx - 4.2f * u + sway * 0.4f, by - 5.2f * u)
+        quadraticTo(cx - 12.0f * u, by - 7.5f * u + tailWag, cx - 10.2f * u, by - 14.0f * u + tailWag * 0.5f)
     }
-    drawPath(tailPath, furDark, style = Stroke(3.2f * u * 0.48f, cap = StrokeCap.Round))
-    drawPath(tailPath, furBase, style = Stroke(2.2f * u * 0.48f, cap = StrokeCap.Round))
+    drawPath(tail, furDark, style = Stroke(2.8f, cap = StrokeCap.Round))
+    drawPath(tail, furMid, style = Stroke(1.8f, cap = StrokeCap.Round))
 
-    // --- Б) Лапы (ноги в рок-ботинках) ---
-    drawRoundRect(Color(0xFF1F2937), Offset(cx - 4.8f * u, by - 7.5f * u), Size(3.6f * u, 7.5f * u), CornerRadius(6f))
-    drawRoundRect(Color(0xFF1F2937), Offset(cx + 1.2f * u, by - 7.5f * u), Size(3.6f * u, 7.5f * u), CornerRadius(6f))
-
-    // --- В) Туловище в чёрной кожаной рок-косухе с белой футболкой и шипами ---
-    val bodyCenter = Offset(cx + sway * 0.55f, by - 15.0f * u + bob * 0.5f)
-    drawRoundRect(
-        jacketCol,
-        Offset(bodyCenter.x - 6.6f * u, bodyCenter.y - 7.5f * u),
-        Size(13.2f * u, 14.8f * u),
-        CornerRadius(14f),
-    )
-    // Лацканы куртки + белая майка V-вырезом
-    val vShirt = Path().apply {
-        moveTo(bodyCenter.x - 2.8f * u, bodyCenter.y - 7.5f * u)
-        lineTo(bodyCenter.x + 2.8f * u, bodyCenter.y - 7.5f * u)
-        lineTo(bodyCenter.x, bodyCenter.y + 1.0f * u)
-        close()
-    }
-    drawPath(vShirt, furLight)
-    drawLine(Color(0xFF475569), Offset(bodyCenter.x - 3.0f * u, bodyCenter.y - 7.2f * u), Offset(bodyCenter.x - 0.4f * u, bodyCenter.y + 1.2f * u), strokeWidth = 2.0f)
-    drawLine(Color(0xFF475569), Offset(bodyCenter.x + 3.0f * u, bodyCenter.y - 7.2f * u), Offset(bodyCenter.x + 0.4f * u, bodyCenter.y + 1.2f * u), strokeWidth = 2.0f)
-    // Ошейник с металлическими заклёпками
-    drawRoundRect(Color(0xFF090D16), Offset(bodyCenter.x - 4.5f * u, bodyCenter.y - 8.4f * u), Size(9.0f * u, 2.0f * u), CornerRadius(4f))
-    for (st in -2..2) {
-        drawCircle(accent, 0.55f * u, Offset(bodyCenter.x + st * 1.7f * u, bodyCenter.y - 7.4f * u))
+    // Кроссовки с неоновой подошвой
+    for (sx in listOf(-4.5f, 1.3f)) {
+        drawRoundRect(Color(0xFF1E293B), Offset(cx + sx * u, by - 7.2f * u), Size(3.3f * u, 7.2f * u), CornerRadius(6f))
+        drawLine(accent, Offset(cx + sx * u, by - 0.8f * u), Offset(cx + (sx + 3.3f) * u, by - 0.8f * u), strokeWidth = 2.0f, cap = StrokeCap.Round)
     }
 
-    // --- Г) КРУГЛАЯ ПЛЮШЕВАЯ ГОЛОВА ШОТЛАНДСКОГО ВИСЛОУХОГО КОТА ---
-    val headCenter = Offset(cx + sway, by - 27.5f * u + bob)
+    // Неоновый бомбер/худи с яркой окантовкой
+    val body = Offset(cx + sway * 0.55f, by - 15.2f * u - bounce * 0.4f)
+    drawRoundRect(hoodie, Offset(body.x - 6.8f * u, body.y - 7.4f * u), Size(13.6f * u, 14.6f * u), CornerRadius(18f))
+    drawRoundRect(accent.copy(alpha = 0.65f + vocal * 0.35f), Offset(body.x - 6.8f * u, body.y - 7.4f * u), Size(13.6f * u, 14.6f * u), CornerRadius(18f), style = Stroke(1.8f))
+    // Светящаяся молния и знак эквалайзера на груди худи
+    drawLine(accent, Offset(body.x, body.y - 7.0f * u), Offset(body.x, body.y + 6.4f * u), strokeWidth = 1.6f)
+    for (b in -2..2) {
+        val bh = (1.2f + vocal * 2.6f * (1f - abs(b) * 0.25f)) * u
+        drawLine(Color.White.copy(alpha = 0.85f), Offset(body.x + b * 1.4f * u, body.y - bh * 0.5f), Offset(body.x + b * 1.4f * u, body.y + bh * 0.5f), strokeWidth = 1.6f, cap = StrokeCap.Round)
+    }
+
+    // ГОЛОВА СЕРОГО ВИСЛОУХОГО ПЕВЦА (круглая, с мягкими прижатыми висячими ушами!)
+    val head = Offset(cx + sway, by - 27.8f * u - bounce)
     val headR = 7.6f * u
 
-    // Фирменные ВИСЯЧИЕ ЗАГНУТЫЕ УШИ шотландского вислоухого кота (прижаты к круглой голове!)
+    // Висячие сложенные ушки (вислоухий силуэт!)
     for (side in listOf(-1f, 1f)) {
-        val earPath = Path().apply {
-            moveTo(headCenter.x + side * 2.4f * u, headCenter.y - 6.6f * u)
-            quadraticBezierTo(
-                headCenter.x + side * 7.4f * u,
-                headCenter.y - 7.4f * u,
-                headCenter.x + side * 8.1f * u,
-                headCenter.y - 2.6f * u,
-            )
-            quadraticBezierTo(
-                headCenter.x + side * 5.8f * u,
-                headCenter.y - 2.2f * u,
-                headCenter.x + side * 5.2f * u,
-                headCenter.y - 4.4f * u,
-            )
+        val ear = Path().apply {
+            moveTo(head.x + side * 2.2f * u, head.y - 6.8f * u)
+            quadraticTo(head.x + side * 7.8f * u, head.y - 7.4f * u, head.x + side * 8.4f * u, head.y - 2.2f * u)
+            quadraticTo(head.x + side * 5.8f * u, head.y - 1.6f * u, head.x + side * 5.2f * u, head.y - 4.2f * u)
             close()
         }
-        drawPath(earPath, furDark)
-        // Светлая кромка сложенного уха
-        drawPath(earPath, furLight.copy(alpha = 0.45f), style = Stroke(1.3f))
+        drawPath(ear, furDark)
+        drawPath(ear, furLight.copy(alpha = 0.55f), style = Stroke(1.3f))
     }
 
-    // Мягкая круглая голова с 3D-градиентом меха
+    // Объёмная серая голова
     drawCircle(
-        Brush.radialGradient(
-            listOf(furLight, furBase, furDark),
-            Offset(headCenter.x - 1.5f * u, headCenter.y - 1.5f * u),
-            headR * 1.25f,
-        ),
+        Brush.radialGradient(listOf(furLight, furMid, furDark), Offset(head.x - 1.5f * u, head.y - 1.5f * u), headR * 1.25f),
         headR,
-        headCenter,
+        head,
     )
+    // Нежные щёчки и полоски
+    drawCircle(furLight.copy(alpha = 0.72f), 2.5f * u, Offset(head.x - 2.3f * u, head.y + 2.2f * u))
+    drawCircle(furLight.copy(alpha = 0.72f), 2.5f * u, Offset(head.x + 2.3f * u, head.y + 2.2f * u))
 
-    // Фирменные нежные полоски-табби на лбу
-    for (stripe in -1..1) {
-        val sx = headCenter.x + stripe * 1.5f * u
-        drawLine(
-            furDark.copy(alpha = 0.55f),
-            Offset(sx, headCenter.y - 6.4f * u),
-            Offset(sx, headCenter.y - 4.0f * u),
-            strokeWidth = 1.6f,
-            cap = StrokeCap.Round,
-        )
-    }
-
-    // Пухлые светлые щёчки шотландца
-    drawCircle(furLight.copy(alpha = 0.72f), 2.5f * u, Offset(headCenter.x - 2.2f * u, headCenter.y + 2.2f * u))
-    drawCircle(furLight.copy(alpha = 0.72f), 2.5f * u, Offset(headCenter.x + 2.2f * u, headCenter.y + 2.2f * u))
-
-    // Выразительные золотисто-янтарные глаза (при мощном вокале жмурятся от драйва!)
-    val eyeY = headCenter.y - 0.8f * u
-    val belting = vocal > 0.58f
+    // Сияющие изумрудно-золотые глаза (при мощном вокале жмурятся от эмоций!)
+    val eyeY = head.y - 0.8f * u
+    val belting = vocal > 0.56f
     for (side in listOf(-1f, 1f)) {
-        val ex = headCenter.x + side * 2.9f * u
+        val ex = head.x + side * 2.9f * u
         if (belting) {
-            // Эмоционально зажмуренные глаза при высокой ноте (^ ^)
-            drawArc(
-                Color(0xFF111827),
-                startAngle = 195f,
-                sweepAngle = 150f,
-                useCenter = false,
-                topLeft = Offset(ex - 2.0f * u, eyeY - 1.4f * u),
-                size = Size(4.0f * u, 2.8f * u),
-                style = Stroke(2.4f, cap = StrokeCap.Round),
-            )
+            drawArc(Color(0xFF0F172A), 195f, 150f, false, Offset(ex - 2.0f * u, eyeY - 1.4f * u), Size(4.0f * u, 2.8f * u), style = Stroke(2.4f, cap = StrokeCap.Round))
         } else {
-            drawCircle(Color(0xFF111827), 2.05f * u, Offset(ex, eyeY))
-            drawCircle(Color(0xFFF59E0B), 1.75f * u, Offset(ex, eyeY)) // медно-янтарная радужка
-            drawCircle(Color(0xFF090D16), 0.95f * u, Offset(ex, eyeY))
-            drawCircle(Color.White, 0.52f * u, Offset(ex - 0.6f * u, eyeY - 0.6f * u))
+            drawCircle(Color(0xFF0F172A), 2.0f * u, Offset(ex, eyeY))
+            drawCircle(Color(0xFF34D399), 1.68f * u, Offset(ex, eyeY))
+            drawCircle(Color(0xFF06101C), 0.9f * u, Offset(ex, eyeY))
+            drawCircle(Color.White, 0.5f * u, Offset(ex - 0.55f * u, eyeY - 0.55f * u))
         }
     }
 
-    // Розовый носик-треугольник
+    // Розовый носик
     val nose = Path().apply {
-        moveTo(headCenter.x - 1.1f * u, headCenter.y + 1.0f * u)
-        lineTo(headCenter.x + 1.1f * u, headCenter.y + 1.0f * u)
-        lineTo(headCenter.x, headCenter.y + 2.2f * u)
+        moveTo(head.x - 1.1f * u, head.y + 1.0f * u)
+        lineTo(head.x + 1.1f * u, head.y + 1.0f * u)
+        lineTo(head.x, head.y + 2.2f * u)
         close()
     }
     drawPath(nose, Color(0xFFF472B6))
 
-    // Анимированный поющий рот (открывается СТРОГО в такт вокальным частотам!)
-    val openH = (0.4f + mouth * 3.4f) * u
-    val openW = (2.0f + mouth * 2.1f) * u
+    // Поющий рот строго по вокалу!
     if (mouth > 0.08f) {
-        drawOval(
-            Color(0xFF7F1D1D),
-            topLeft = Offset(headCenter.x - openW * 0.5f, headCenter.y + 2.4f * u),
-            size = Size(openW, openH),
-        )
-        // Розовый язычок
-        drawOval(
-            Color(0xFFFB7185),
-            topLeft = Offset(headCenter.x - openW * 0.30f, headCenter.y + 2.4f * u + openH * 0.48f),
-            size = Size(openW * 0.60f, openH * 0.45f),
-        )
-        // Милые маленькие клычки при громком пении
-        if (mouth > 0.35f) {
-            drawCircle(Color.White, 0.42f * u, Offset(headCenter.x - openW * 0.30f, headCenter.y + 2.8f * u))
-            drawCircle(Color.White, 0.42f * u, Offset(headCenter.x + openW * 0.30f, headCenter.y + 2.8f * u))
-        }
+        val ow = (2.1f + mouth * 2.1f) * u
+        val oh = (0.5f + mouth * 3.3f) * u
+        drawOval(Color(0xFF7F1D1D), Offset(head.x - ow * 0.5f, head.y + 2.4f * u), Size(ow, oh))
+        drawOval(Color(0xFFFB7185), Offset(head.x - ow * 0.28f, head.y + 2.4f * u + oh * 0.5f), Size(ow * 0.56f, oh * 0.42f))
     } else {
-        // Спокойная кошачья улыбка
-        drawArc(
-            furDark,
-            startAngle = 15f,
-            sweepAngle = 150f,
-            useCenter = false,
-            topLeft = Offset(headCenter.x - 1.6f * u, headCenter.y + 2.0f * u),
-            size = Size(3.2f * u, 1.4f * u),
-            style = Stroke(1.5f, cap = StrokeCap.Round),
-        )
+        drawArc(furDark, 15f, 150f, false, Offset(head.x - 1.6f * u, head.y + 2.0f * u), Size(3.2f * u, 1.4f * u), style = Stroke(1.5f, cap = StrokeCap.Round))
     }
 
-    // Белые чёткие усы
+    // Белые усы
     for (side in listOf(-1f, 1f)) {
-        for (wIdx in -1..1) {
-            drawLine(
-                Color.White.copy(alpha = 0.72f),
-                Offset(headCenter.x + side * 3.2f * u, headCenter.y + (1.8f + wIdx * 0.9f) * u),
-                Offset(headCenter.x + side * 8.6f * u, headCenter.y + (1.3f + wIdx * 1.4f) * u),
-                strokeWidth = 1.2f,
-                cap = StrokeCap.Round,
-            )
+        for (k in -1..1) {
+            drawLine(Color.White.copy(alpha = 0.72f), Offset(head.x + side * 3.2f * u, head.y + (1.7f + k * 0.9f) * u), Offset(head.x + side * 8.4f * u, head.y + (1.3f + k * 1.4f) * u), strokeWidth = 1.2f)
         }
     }
 
-    // --- Д) Хромированная микрофонная стойка + винтажный ретро-микрофон + лапа кота на микрофоне ---
-    val micX = cx + 4.8f * u + sway * 0.45f
-    val micY = headCenter.y + 4.8f * u
-    val micStandBase = Offset(cx + 6.4f * u, by)
-    drawLine(Color(0xFF94A3B8), micStandBase, Offset(micX, micY + 2.2f * u), strokeWidth = 2.4f, cap = StrokeCap.Round)
-    drawOval(Color(0xFF334155), Offset(micStandBase.x - 4.2f * u, micStandBase.y - 1.0f * u), Size(8.4f * u, 2.0f * u))
+    // Беспроводной НЕОНОВЫЙ МИКРОФОН в правой лапе прямо у рта + левая лапа качает зал!
+    val micPos = Offset(head.x + 3.6f * u, head.y + 5.2f * u)
+    val rArm = Offset(body.x + 5.6f * u, body.y - 3.6f * u)
+    drawLine(hoodie, rArm, Offset(micPos.x + 2.2f * u, micPos.y + 3.4f * u), strokeWidth = 4.2f, cap = StrokeCap.Round)
+    drawCircle(furMid, 1.8f * u, Offset(micPos.x + 1.8f * u, micPos.y + 3.2f * u))
 
-    // Правая лапа кота держит стойку микрофона, левая — рокерский жест вверх на припеве!
-    drawLine(jacketCol, Offset(bodyCenter.x + 5.6f * u, bodyCenter.y - 4.0f * u), Offset(micX - 0.5f * u, micY + 4.5f * u), strokeWidth = 4.2f, cap = StrokeCap.Round)
-    drawCircle(furBase, 1.8f * u, Offset(micX - 0.5f * u, micY + 4.5f * u))
-    val leftArmUp = vocal * 7.5f * u
-    val leftPaw = Offset(bodyCenter.x - 9.2f * u, bodyCenter.y - 1.0f * u - leftArmUp)
-    drawLine(jacketCol, Offset(bodyCenter.x - 5.6f * u, bodyCenter.y - 4.0f * u), leftPaw, strokeWidth = 4.2f, cap = StrokeCap.Round)
-    drawCircle(furBase, 1.8f * u, leftPaw)
+    // Ручка и сияющая сетка беспроводного микрофона
+    drawLine(Color(0xFF0F172A), Offset(micPos.x + 2.4f * u, micPos.y + 4.4f * u), micPos, strokeWidth = 3.2f, cap = StrokeCap.Round)
+    drawLine(accent, Offset(micPos.x + 1.8f * u, micPos.y + 3.2f * u), Offset(micPos.x + 0.8f * u, micPos.y + 1.4f * u), strokeWidth = 1.8f)
+    drawCircle(Color(0xFFE2E8F0), 2.0f * u, micPos)
+    drawCircle(accent.copy(alpha = 0.45f + vocal * 0.55f), 2.0f * u, micPos, style = Stroke(1.5f))
 
-    // Сам ретро-микрофон (хромированная решётка)
-    drawRoundRect(
-        Brush.horizontalGradient(listOf(Color(0xFFCBD5E1), Color.White, Color(0xFF64748B)), micX - 2.1f * u, micX + 2.1f * u),
-        Offset(micX - 2.1f * u, micY - 3.0f * u),
-        Size(4.2f * u, 5.2f * u),
-        CornerRadius(8f),
-    )
-    for (g in -1..1) {
-        drawLine(Color(0xFF334155), Offset(micX - 1.7f * u, micY - 0.4f * u + g * 1.1f * u), Offset(micX + 1.7f * u, micY - 0.4f * u + g * 1.1f * u), strokeWidth = 1.1f)
-    }
+    // Левая лапа вскидывается вверх на припеве!
+    val lPaw = Offset(body.x - 9.2f * u, body.y - 1.5f * u - vocal * 8.2f * u)
+    drawLine(hoodie, Offset(body.x - 5.6f * u, body.y - 3.6f * u), lPaw, strokeWidth = 4.2f, cap = StrokeCap.Round)
+    drawCircle(furMid, 1.8f * u, lPaw)
 
-    // --- Е) Звуковые вокальные кольца и светящиеся летящие ноты ТОЛЬКО когда кот поёт! ---
+    // Голографические вокальные волны и ноты ТОЛЬКО когда звучит вокал
     if (vocal > 0.14f) {
-        val ringR = (3.5f + ((notePhase * 1.6f) % 1f) * 8.5f) * u
-        val ringA = (1f - ((notePhase * 1.6f) % 1f)) * vocal * 0.72f
-        drawCircle(accent.copy(alpha = ringA), ringR, Offset(micX, micY - 0.5f * u), style = Stroke(1.8f))
+        val ringR = (3.4f + ((notePhase * 1.5f) % 1f) * 9.0f) * u
+        val ringA = (1f - ((notePhase * 1.5f) % 1f)) * vocal * 0.78f
+        drawCircle(accent.copy(alpha = ringA), ringR, micPos, style = Stroke(2.0f))
 
         for (n in 0..2) {
-            val prog = (notePhase * 0.62f + n * 0.33f) % 1f
-            val nx = micX + sin(prog * 5.2f + n * 2.1f) * 5.5f * u + (n - 1) * 3.0f * u
-            val ny = micY - 3.5f * u - prog * 17.5f * u
+            val prog = (notePhase * 0.65f + n * 0.33f) % 1f
+            val nx = micPos.x + sin(prog * 5f + n * 2f) * 5.2f * u + (n - 1) * 3.0f * u
+            val ny = micPos.y - 3.5f * u - prog * 17.0f * u
             val na = sin(prog * PI).toFloat() * vocal.coerceIn(0f, 1f)
             if (na > 0.06f) {
                 val nCol = lerp(accent, Color.White, 0.45f).copy(alpha = na)
-                // Рисуем изящную музыкальную нотку (♪)
                 drawOval(nCol, Offset(nx - 1.5f * u, ny - 1.0f * u), Size(2.8f * u, 2.0f * u))
                 drawLine(nCol, Offset(nx + 1.1f * u, ny), Offset(nx + 1.1f * u, ny - 4.4f * u), strokeWidth = 1.8f, cap = StrokeCap.Round)
                 drawLine(nCol, Offset(nx + 1.1f * u, ny - 4.4f * u), Offset(nx + 3.4f * u, ny - 3.2f * u), strokeWidth = 1.8f, cap = StrokeCap.Round)
@@ -703,197 +498,169 @@ private fun DrawScope.drawNewScottishFoldCat(
     }
 }
 
-// ======================= 3. НОВЫЙ БЕЛЫЙ КРЫС-ГИТАРИСТ С FLYING-V =======================
-private fun DrawScope.drawNewWhiteRatGuitarist(
+// ======================= 3. НОВЫЙ БЕЛЫЙ КРЫС НА СИНТЕЗАТОРЕ (V3 SYNTH-WAVE!) =======================
+private fun DrawScope.drawWhiteRatSynthesizer(
     base: Offset,
     u: Float,
-    guitar: Float,
+    synth: Float,
     strum: Float,
-    gPhase: Float,
+    sPhase: Float,
     phase: Float,
     accent: Color,
 ) {
     val rx = base.x
     val by = base.y
-    val rockBob = sin(gPhase * 1.3f) * (1.8f * u * (0.25f + guitar))
-    val headTilt = sin(gPhase * 1.6f) * (10f * guitar + strum * 12f)
+    val bob = sin(sPhase * 1.5f) * (1.6f * u * (0.25f + synth))
+    val headNod = sin(sPhase * 2.1f) * (8f * synth + strum * 9f)
 
     val whiteFur = Color(0xFFF8FAFC)
     val whiteShade = Color(0xFFCBD5E1)
     val pink = Color(0xFFF9A8D4)
     val pinkDeep = Color(0xFFEC4899)
-    val vestCol = Color(0xFF181825)
 
-    // --- А) Длинный гибкий розовый крысиный хвост сзади ---
-    val tailWave = sin(phase * 4.2f + gPhase * 0.4f) * 3.5f * u
-    val tailPath = Path().apply {
-        moveTo(rx + 4.5f * u, by - 5.5f * u)
-        cubicTo(
-            rx + 12.5f * u, by - 4.5f * u + tailWave,
-            rx + 14.5f * u, by - 12.5f * u - tailWave * 0.6f,
-            rx + 10.2f * u, by - 16.5f * u + tailWave * 0.4f,
-        )
+    // --- А) Длинный гибкий розовый хвост крыса позади ---
+    val tailWave = sin(phase * 4.0f + sPhase * 0.4f) * 3.2f * u
+    val tail = Path().apply {
+        moveTo(rx + 4.5f * u, by - 6.0f * u)
+        cubicTo(rx + 12.2f * u, by - 5.2f * u + tailWave, rx + 13.8f * u, by - 13.0f * u - tailWave * 0.5f, rx + 9.8f * u, by - 16.5f * u)
     }
-    drawPath(tailPath, pink, style = Stroke(2.2f, cap = StrokeCap.Round))
+    drawPath(tail, pink, style = Stroke(2.2f, cap = StrokeCap.Round))
 
-    // --- Б) Лапы-ноги и туловище в панк-жилетке ---
-    drawRoundRect(Color(0xFF1E293B), Offset(rx - 4.2f * u, by - 7.0f * u), Size(3.2f * u, 7.0f * u), CornerRadius(5f))
-    drawRoundRect(Color(0xFF1E293B), Offset(rx + 1.0f * u, by - 7.0f * u), Size(3.2f * u, 7.0f * u), CornerRadius(5f))
+    // --- Б) Белый крыс (стоит за синтезатором, в стильной жилетке + наушниках на шее) ---
+    val torso = Offset(rx + 1.2f * u, by - 16.0f * u + bob * 0.45f)
+    drawRoundRect(Color(0xFF18182C), Offset(torso.x - 5.4f * u, torso.y - 6.0f * u), Size(10.8f * u, 13.0f * u), CornerRadius(14f))
+    drawRoundRect(accent.copy(alpha = 0.65f), Offset(torso.x - 5.4f * u, torso.y - 6.0f * u), Size(10.8f * u, 13.0f * u), CornerRadius(14f), style = Stroke(1.6f))
+    // Студийные наушники на шее крыса
+    drawCircle(Color(0xFF0F172A), 1.9f * u, Offset(torso.x - 3.6f * u, torso.y - 5.4f * u))
+    drawCircle(accent, 1.1f * u, Offset(torso.x - 3.6f * u, torso.y - 5.4f * u))
+    drawCircle(Color(0xFF0F172A), 1.9f * u, Offset(torso.x + 3.6f * u, torso.y - 5.4f * u))
+    drawCircle(accent, 1.1f * u, Offset(torso.x + 3.6f * u, torso.y - 5.4f * u))
 
-    val torso = Offset(rx, by - 14.2f * u + rockBob * 0.45f)
-    drawOval(whiteFur, Offset(torso.x - 5.5f * u, torso.y - 6.8f * u), Size(11.0f * u, 13.6f * u))
-    // Тёмная жилетка рокера поверх белого меха
-    drawRoundRect(vestCol, Offset(torso.x - 5.6f * u, torso.y - 6.4f * u), Size(11.2f * u, 11.4f * u), CornerRadius(12f))
-    drawRect(whiteFur, Offset(torso.x - 1.5f * u, torso.y - 6.2f * u), Size(3.0f * u, 10.6f * u))
-
-    // --- В) ГОЛОВА БЕЛОГО КРЫСА (острая мордочка, круглые розовые уши, яркая бандана!) ---
-    val head = Offset(rx - 0.8f * u, by - 25.0f * u + rockBob)
-    rotate(headTilt, head) {
-        // Большие круглые крысиные уши (белые снаружи, розовые внутри)
-        for (earOff in listOf(Offset(-4.2f * u, -4.8f * u), Offset(4.4f * u, -4.4f * u))) {
+    // ГОЛОВА БЕЛОГО КРЫСА (белая острая мордочка, большие розовые уши, неоновый синт-визор!)
+    val head = Offset(rx + 0.6f * u, by - 26.2f * u + bob)
+    rotate(headNod, head) {
+        // Большие круглые крысиные уши (белые + нежно-розовые внутри)
+        for (earOff in listOf(Offset(-3.8f * u, -4.6f * u), Offset(4.4f * u, -4.4f * u))) {
             val ec = head + earOff
             drawCircle(whiteShade, 3.6f * u, ec)
             drawCircle(whiteFur, 3.2f * u, ec)
             drawCircle(pink, 2.2f * u, ec)
         }
 
-        // Голова + вытянутая заострённая крысиная мордочка (повёрнута чуть влево к центру сцены)
-        drawCircle(whiteFur, 5.4f * u, head)
+        // Белая голова + заострённая мордочка (смотрит влево на зал и клавиши)
+        drawCircle(whiteFur, 5.2f * u, head)
         val snout = Path().apply {
-            moveTo(head.x - 2.0f * u, head.y - 3.0f * u)
-            lineTo(head.x - 9.4f * u, head.y + 0.6f * u)
-            lineTo(head.x - 1.8f * u, head.y + 4.0f * u)
+            moveTo(head.x - 1.8f * u, head.y - 3.0f * u)
+            lineTo(head.x - 9.2f * u, head.y + 0.8f * u)
+            lineTo(head.x - 1.6f * u, head.y + 3.8f * u)
             close()
         }
         drawPath(snout, whiteFur)
         drawPath(snout, whiteShade.copy(alpha = 0.55f), style = Stroke(1.2f))
 
-        // Крутая рокерская красная/неоновая бандана на лбу + развевающиеся концы сзади
-        drawRoundRect(accent, Offset(head.x - 4.8f * u, head.y - 4.5f * u), Size(9.8f * u, 2.5f * u), CornerRadius(4f))
-        val bandTail = Path().apply {
-            moveTo(head.x + 4.8f * u, head.y - 3.6f * u)
-            lineTo(head.x + 9.2f * u, head.y - 5.2f * u + strum * 2f * u)
-            lineTo(head.x + 8.4f * u, head.y - 2.0f * u + strum * 2f * u)
-            close()
-        }
-        drawPath(bandTail, accent)
-
-        // Выразительный рубиново-алый глаз альбиноса-крыса с бликом
-        drawCircle(Color(0xFFDC2626), 1.45f * u, Offset(head.x - 2.6f * u, head.y - 0.5f * u))
-        drawCircle(Color(0xFF7F1D1D), 0.7f * u, Offset(head.x - 2.6f * u, head.y - 0.5f * u))
-        drawCircle(Color.White, 0.45f * u, Offset(head.x - 3.0f * u, head.y - 0.9f * u))
-
-        // Розовый носик на самом кончике острой мордочки
-        drawCircle(pinkDeep, 1.15f * u, Offset(head.x - 9.4f * u, head.y + 0.6f * u))
-        // Крысиные усики
-        for (wIdx in -1..1) {
-            drawLine(
-                whiteShade,
-                Offset(head.x - 7.8f * u, head.y + (0.8f + wIdx * 0.7f) * u),
-                Offset(head.x - 12.2f * u, head.y + (0.2f + wIdx * 1.4f) * u),
-                strokeWidth = 1.1f,
-            )
-        }
-    }
-
-    // --- Г) ОСТРАЯ ЭЛЕКТРОГИТАРА FLYING-V + ВИБРИРУЮЩИЕ СТРУНЫ + ЭЛЕКТРИЧЕСКИЕ МОЛНИИ ---
-    val gPivot = Offset(rx - 0.5f * u, by - 13.0f * u + rockBob * 0.5f)
-    val gAngle = -24f - guitar * 10f - strum * 11f
-    rotate(gAngle, gPivot) {
-        // Неоновое свечение электрогитары при игре гитарных риффов
-        if (guitar > 0.14f) {
-            drawCircle(
-                Brush.radialGradient(listOf(accent.copy(alpha = guitar * 0.45f), Color.Transparent), gPivot, 14f * u),
-                14f * u,
-                gPivot,
-            )
-        }
-
-        // Корпус Flying-V (острая стрела!)
-        val vBody = Path().apply {
-            moveTo(gPivot.x - 5.5f * u, gPivot.y)           // нос гитары у грифа
-            lineTo(gPivot.x + 8.5f * u, gPivot.y - 6.8f * u) // верхнее острое крыло
-            lineTo(gPivot.x + 3.2f * u, gPivot.y)           // центральный вырез V
-            lineTo(gPivot.x + 8.5f * u, gPivot.y + 6.8f * u) // нижнее острое крыло
-            close()
-        }
-        drawPath(
-            vBody,
-            Brush.linearGradient(listOf(lerp(accent, Color.White, 0.25f), accent, Color(0xFF881337))),
+        // Крутые футуристичные синтвейв-очки на мордочке
+        drawRoundRect(
+            Brush.horizontalGradient(listOf(Color(0xFF22D3EE), accent, Color(0xFFF43F5E)), head.x - 5.6f * u, head.x + 1.2f * u),
+            Offset(head.x - 5.4f * u, head.y - 2.1f * u),
+            Size(6.2f * u, 2.5f * u),
+            CornerRadius(4f),
         )
-        drawPath(vBody, Color.White.copy(alpha = 0.75f), style = Stroke(1.4f))
+        drawLine(Color.White.copy(alpha = 0.85f), Offset(head.x - 4.6f * u, head.y - 1.3f * u), Offset(head.x - 2.2f * u, head.y - 1.3f * u), strokeWidth = 1.2f)
 
-        // Звукосниматели (хамбакеры)
-        drawRoundRect(Color(0xFF0F172A), Offset(gPivot.x - 2.6f * u, gPivot.y - 1.9f * u), Size(2.2f * u, 3.8f * u), CornerRadius(2f))
-        drawRoundRect(Color(0xFF0F172A), Offset(gPivot.x + 0.4f * u, gPivot.y - 1.9f * u), Size(2.2f * u, 3.8f * u), CornerRadius(2f))
-
-        // Длинный гриф и острая голова грифа влево
-        drawRect(Color(0xFF1E293B), Offset(gPivot.x - 17.5f * u, gPivot.y - 1.1f * u), Size(12.5f * u, 2.2f * u))
-        // Лады
-        for (f in 1..6) {
-            val fx = gPivot.x - 5.5f * u - f * 1.8f * u
-            drawLine(Color(0xFF94A3B8), Offset(fx, gPivot.y - 1.0f * u), Offset(fx, gPivot.y + 1.0f * u), strokeWidth = 1f)
-        }
-        // Голова грифа
-        val headStock = Path().apply {
-            moveTo(gPivot.x - 17.5f * u, gPivot.y - 1.2f * u)
-            lineTo(gPivot.x - 21.8f * u, gPivot.y - 2.6f * u)
-            lineTo(gPivot.x - 21.0f * u, gPivot.y + 1.6f * u)
-            lineTo(gPivot.x - 17.5f * u, gPivot.y + 1.2f * u)
-            close()
-        }
-        drawPath(headStock, accent)
-
-        // 4-6 вибрирующих светящихся струн!
-        val vib = (strum * 1.1f + guitar * 0.45f) * u * sin(gPhase * 24f)
-        for (s in -1..1) {
-            val sy = gPivot.y + s * 0.65f * u
-            val strPath = Path().apply {
-                moveTo(gPivot.x - 17.5f * u, sy)
-                quadraticBezierTo(gPivot.x - 8.0f * u, sy + vib * (if (s == 0) 1f else -0.8f), gPivot.x + 2.4f * u, sy)
-            }
-            drawPath(strPath, lerp(Color.White, accent, guitar * 0.4f).copy(alpha = 0.65f + guitar * 0.35f), style = Stroke(0.95f))
-        }
-
-        // Лапки белого крыса: левая зажимает аккорд на грифе, правая бьёт по струнам!
-        val fretPaw = Offset(gPivot.x - 11.2f * u + sin(gPhase * 2.2f) * 2.2f * u, gPivot.y + 0.5f * u)
-        val strumPaw = Offset(gPivot.x - 0.8f * u, gPivot.y + sin(gPhase * 12f) * (2.6f * u * (0.2f + strum)))
-        drawCircle(whiteFur, 1.7f * u, fretPaw)
-        drawCircle(pink, 0.8f * u, fretPaw)
-        drawCircle(whiteFur, 1.8f * u, strumPaw)
-        drawCircle(pink, 0.85f * u, strumPaw)
-
-        // Электрические искры-молнии от гитары на гитарных риффах!
-        if (guitar > 0.24f || strum > 0.30f) {
-            val boltCol = lerp(accent, Color.White, 0.65f).copy(alpha = (guitar * 0.85f + strum * 0.4f).coerceIn(0f, 1f))
-            val sparkOrigin = Offset(gPivot.x - 19.5f * u, gPivot.y - 1.0f * u)
-            for (b in 0..2) {
-                val ang = -2.2f + b * 0.85f + sin(gPhase * 4f + b) * 0.3f
-                val l1 = (4.5f + strum * 5.0f) * u
-                val p1 = Offset(sparkOrigin.x + cos(ang) * l1 * 0.55f, sparkOrigin.y + sin(ang) * l1 * 0.55f)
-                val p2 = Offset(sparkOrigin.x + cos(ang + 0.35f) * l1, sparkOrigin.y + sin(ang + 0.35f) * l1)
-                drawLine(boltCol, sparkOrigin, p1, strokeWidth = 1.9f, cap = StrokeCap.Round)
-                drawLine(boltCol, p1, p2, strokeWidth = 1.4f, cap = StrokeCap.Round)
-            }
+        // Розовый носик и крысиные усики
+        drawCircle(pinkDeep, 1.15f * u, Offset(head.x - 9.2f * u, head.y + 0.8f * u))
+        for (k in -1..1) {
+            drawLine(whiteShade, Offset(head.x - 7.6f * u, head.y + (0.9f + k * 0.7f) * u), Offset(head.x - 11.8f * u, head.y + (0.4f + k * 1.3f) * u), strokeWidth = 1.1f)
         }
     }
-}
 
-private fun DrawScope.drawCrowdSilhouettes(w: Float, h: Float, bassPulse: Float, phase: Float) {
-    val count = 11
-    val step = w / count
-    val crowdCol = Color(0xFF04060D)
-    for (i in 0..count) {
-        val x = i * step + sin(i * 1.7f) * step * 0.16f
-        val jump = abs(sin(phase * 3.8f + i * 0.9f)) * (h * 0.022f * (0.25f + bassPulse * 1.2f))
-        val headR = min(w, h) * (0.028f + (i % 3) * 0.005f)
-        val cy = h - headR * 0.8f - jump
-        drawCircle(crowdCol, headR * 1.55f, Offset(x, cy + headR * 1.35f))
-        drawCircle(crowdCol, headR, Offset(x, cy))
-        // Поднятые руки фанатов на ударах баса
-        if (i % 2 == 0 && bassPulse > 0.25f) {
-            drawLine(crowdCol, Offset(x - headR * 0.6f, cy + headR * 0.4f), Offset(x - headR * 1.1f, cy - headR * (1.2f + bassPulse)), strokeWidth = headR * 0.45f, cap = StrokeCap.Round)
-            drawLine(crowdCol, Offset(x + headR * 0.6f, cy + headR * 0.4f), Offset(x + headR * 1.1f, cy - headR * (1.2f + bassPulse)), strokeWidth = headR * 0.45f, cap = StrokeCap.Round)
+    // --- В) ДВУХЪЯРУСНЫЙ НЕОНОВЫЙ СИНТЕЗАТОР НА X-СТОЙКЕ! ---
+    val standX = rx - 1.8f * u
+    val keyY = by - 12.6f * u
+    // X-стойка под синтезатор
+    drawLine(Color(0xFF64748B), Offset(standX - 7.5f * u, by), Offset(standX + 7.5f * u, keyY + 1.8f * u), strokeWidth = 2.6f, cap = StrokeCap.Round)
+    drawLine(Color(0xFF64748B), Offset(standX + 7.5f * u, by), Offset(standX - 7.5f * u, keyY + 1.8f * u), strokeWidth = 2.6f, cap = StrokeCap.Round)
+
+    // Светящийся корпус синтезатора (широкая клавиатура с неоновой подсветкой)
+    val synthW = 21.0f * u
+    val synthH = 5.0f * u
+    val synthLeft = standX - synthW * 0.5f
+    val synthTop = keyY - synthH * 0.5f
+
+    if (synth > 0.14f) {
+        drawOval(
+            Brush.radialGradient(listOf(accent.copy(alpha = synth * 0.42f), Color.Transparent), Offset(standX, keyY), synthW * 0.75f),
+            Offset(standX - synthW * 0.75f, keyY - 6f * u),
+            Size(synthW * 1.5f, 12f * u),
+        )
+    }
+
+    drawRoundRect(Color(0xFF0F172A), Offset(synthLeft, synthTop), Size(synthW, synthH), CornerRadius(6f))
+    drawRoundRect(lerp(accent, Color.White, synth * 0.5f), Offset(synthLeft, synthTop), Size(synthW, synthH), CornerRadius(6f), style = Stroke(1.8f))
+
+    // 10 светящихся белых клавиш + чёрные полутона (загораются неоном в такт музыке!)
+    val keys = 10
+    val kw = (synthW - 2.0f * u) / keys
+    val kx0 = synthLeft + 1.0f * u
+    val activeKeyL = (((sin(sPhase * 2.1f) * 0.5f + 0.5f) * 4.5f)).toInt().coerceIn(0, 4)
+    val activeKeyR = (5 + ((cos(sPhase * 2.7f) * 0.5f + 0.5f) * 4.5f).toInt()).coerceIn(5, 9)
+
+    for (k in 0 until keys) {
+        val lit = synth > 0.14f && (k == activeKeyL || k == activeKeyR || (strum > 0.4f && (k == (activeKeyL + 2) % 10)))
+        val kCol = when {
+            lit && k < 5 -> Color(0xFF22D3EE)
+            lit -> accent
+            else -> Color(0xFFF1F5F9)
+        }
+        drawRect(kCol, Offset(kx0 + k * kw + 0.6f, synthTop + 1.3f * u), Size((kw - 1.2f).coerceAtLeast(1.4f), synthH - 2.0f * u))
+        // Чёрные клавиши сверху
+        if (k % 7 != 2 && k % 7 != 6 && k < keys - 1) {
+            drawRect(Color(0xFF090D16), Offset(kx0 + (k + 0.66f) * kw, synthTop + 1.3f * u), Size(kw * 0.58f, (synthH - 2.0f * u) * 0.55f))
+        }
+    }
+
+    // Ручки-крутилки и LED-индикаторы на верхней панели синтезатора
+    for (knob in 0..3) {
+        val kbx = synthLeft + (2.5f + knob * 4.8f) * u
+        drawCircle(if (knob % 2 == 0) Color(0xFF22D3EE) else accent, 0.7f * u, Offset(kbx, synthTop + 0.65f * u))
+    }
+
+    // Две белые лапки крыса активно играют по клавишам синтезатора!
+    val leftPawX = kx0 + (activeKeyL + 0.5f) * kw
+    val rightPawX = kx0 + (activeKeyR + 0.5f) * kw
+    val pawTapL = sin(sPhase * 11f) * (1.2f * u * synth)
+    val pawTapR = cos(sPhase * 13f) * (1.2f * u * synth)
+    val lPaw = Offset(leftPawX, synthTop + 1.6f * u - abs(pawTapL))
+    val rPaw = Offset(rightPawX, synthTop + 1.6f * u - abs(pawTapR))
+
+    drawLine(whiteFur, Offset(torso.x - 4.4f * u, torso.y - 2.4f * u), lPaw, strokeWidth = 3.0f, cap = StrokeCap.Round)
+    drawLine(whiteFur, Offset(torso.x + 4.0f * u, torso.y - 2.4f * u), rPaw, strokeWidth = 3.0f, cap = StrokeCap.Round)
+    drawCircle(whiteFur, 1.55f * u, lPaw)
+    drawCircle(pink, 0.7f * u, lPaw)
+    drawCircle(whiteFur, 1.55f * u, rPaw)
+    drawCircle(pink, 0.7f * u, rPaw)
+
+    // --- Г) ГОЛОГРАФИЧЕСКАЯ СИНТ-ВОЛНА И ИСКРЫ НАД СИНТЕЗАТОРОМ! ---
+    if (synth > 0.16f) {
+        val holoY = synthTop - 4.6f * u
+        val holoPath = Path()
+        val pts = 18
+        for (i in 0 until pts) {
+            val f = i.toFloat() / (pts - 1)
+            val hx = synthLeft + f * synthW
+            val hy = holoY + sin(f * 14f + sPhase * 3.2f) * (2.6f * u * synth) * sin(f * PI).toFloat()
+            if (i == 0) holoPath.moveTo(hx, hy) else holoPath.lineTo(hx, hy)
+        }
+        drawPath(holoPath, accent.copy(alpha = 0.45f * synth), style = Stroke(4.5f, cap = StrokeCap.Round))
+        drawPath(holoPath, Color.White.copy(alpha = 0.85f * synth), style = Stroke(1.7f, cap = StrokeCap.Round))
+
+        // Вылетающие световые клавишные искры
+        for (sp in 0..2) {
+            val prog = ((sPhase * 0.45f + sp * 0.33f) % 1f)
+            val sx = synthLeft + (0.2f + sp * 0.3f) * synthW + sin(prog * 6f + sp) * 2.2f * u
+            val sy = synthTop - prog * 14.0f * u
+            val sa = sin(prog * PI).toFloat() * synth
+            drawCircle(lerp(Color(0xFF22D3EE), accent, sp / 2f).copy(alpha = sa), 1.6f * u, Offset(sx, sy))
         }
     }
 }
