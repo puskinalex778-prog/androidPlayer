@@ -285,14 +285,19 @@ class MainActivity : ComponentActivity() {
                     pickerSignalMode = openPickerSignal.value,
                     onConsumePickerSignal = { openPickerSignal.value = null },
                     onAddFiles = { plId ->
-                        // Открываем встроенный фильтр-выбор песен (показывает ТОЛЬКО музыку, без PNG/JPG/M4A/MP4!)
+                        // Системный выбор 1 или нескольких аудиофайлов напрямую из памяти телефона / SD-карты
                         pendingPlaylistId = plId
-                        pendingPickerMode = 0
-                        if (checkAudioPerm()) {
-                            vm.loadDeviceFolders(targetPlaylistId = plId)
-                            openPickerSignal.value = 0
-                        } else {
-                            pickerPermLauncher.launch(audioPermission)
+                        runCatching {
+                            pickFiles.launch(arrayOf("audio/*"))
+                        }.onFailure {
+                            // Запасной встроенный выбор
+                            pendingPickerMode = 0
+                            if (checkAudioPerm()) {
+                                vm.loadDeviceFolders(targetPlaylistId = plId)
+                                openPickerSignal.value = 0
+                            } else {
+                                pickerPermLauncher.launch(audioPermission)
+                            }
                         }
                     },
                     onAddFolder = { plId ->
@@ -301,10 +306,10 @@ class MainActivity : ComponentActivity() {
                     },
                     onRequestDevicePicker = {
                         pendingPlaylistId = null
-                        pendingPickerMode = 1
+                        pendingPickerMode = 0
                         if (checkAudioPerm()) {
                             vm.loadDeviceFolders(targetPlaylistId = null)
-                            openPickerSignal.value = 1
+                            openPickerSignal.value = 0
                         } else {
                             pickerPermLauncher.launch(audioPermission)
                         }
@@ -566,6 +571,7 @@ private fun AppRoot(
         DeviceFolderPickerSheet(
             vm = vm,
             initialMode = mode,
+            onOpenSystemFiles = { onAddFiles(vm.pickerTargetPlaylistId.value) },
             onOpenSdFolder = { onAddFolder(vm.pickerTargetPlaylistId.value) },
             onDismiss = { pickerMode = null },
         )
@@ -745,9 +751,9 @@ private fun FlatDrawerMenu(
                 Spacer(Modifier.height(14.dp))
                 DrawerLabel("ДОБАВИТЬ МУЗЫКУ")
 
-                DrawerItem(icon = Icons.Rounded.Add, title = "Добавить файлы", selected = false, onClick = onAddFiles)
-                DrawerItem(icon = Icons.Rounded.CreateNewFolder, title = "Выбрать папку (SD)", selected = false, onClick = onAddFolder)
-                DrawerItem(icon = Icons.Rounded.PhoneAndroid, title = "Импорт папок с телефона", selected = false, onClick = onDevicePicker)
+                DrawerItem(icon = Icons.Rounded.Add, title = "Выбрать файлы (1 или неск.)", selected = false, onClick = onAddFiles)
+                DrawerItem(icon = Icons.Rounded.CreateNewFolder, title = "Выбрать папку (+ подпапки)", selected = false, onClick = onAddFolder)
+                DrawerItem(icon = Icons.Rounded.PhoneAndroid, title = "Сканировать телефон и SD", selected = false, onClick = onDevicePicker)
 
                 Spacer(Modifier.height(10.dp))
                 HorizontalDivider(color = c.border)

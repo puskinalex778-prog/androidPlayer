@@ -47,7 +47,9 @@ data class UiSettings(
 data class DeviceFolder(
     val key: String,
     val name: String,
+    val fullPath: String,
     val onSdCard: Boolean,
+    val hasSubfolders: Boolean = false,
     val tracks: List<Track>,
 )
 
@@ -131,18 +133,49 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val found = withContext(Dispatchers.IO) { Library.scanDevice(ctx) }
             val sortedAll = found.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
-            val grouped = sortedAll
-                .groupBy { (if (it.onSdCard) "sd:" else "in:") + it.folder.ifBlank { "Без папки" } }
-                .map { (k, list) ->
-                    val first = list.first()
-                    DeviceFolder(
-                        key = k,
-                        name = first.folder.ifBlank { if (first.onSdCard) "Карта памяти" else "Внутренняя память" },
-                        onSdCard = first.onSdCard,
-                        tracks = list,
-                    )
+
+            // Строим полную иерархию папок и подпапок (например Music -> Music/pesni -> Music/pesni/moi_pesni),
+            // чтобы каждая папка включала и все треки из своих вложенных подпапок!
+            val folderTracks = LinkedHashMap<String, LinkedHashMap<String, Track>>() // key -> (uri -> Track)
+            val folderMeta = LinkedHashMap<String, Triple<String, String, Boolean>>() // key -> (leafName, fullPath, onSd)
+            val hasChildren = HashSet<String>()
+
+            for (t in sortedAll) {
+                val prefix = if (t.onSdCard) "sd:" else "in:"
+                val cleanPath = t.folder.trim('/').trim()
+                if (cleanPath.isBlank()) {
+                    val key = "${prefix}__root__"
+                    val rootName = if (t.onSdCard) "Корень SD-карты" else "Корень памяти телефона"
+                    folderMeta.putIfAbsent(key, Triple(rootName, rootName, t.onSdCard))
+                    folderTracks.getOrPut(key) { LinkedHashMap() }[t.uri] = t
+                } else {
+                    val parts = cleanPath.split('/').filter { it.isNotBlank() }
+                    var acc = ""
+                    parts.forEachIndexed { idx, part ->
+                        acc = if (acc.isEmpty()) part else "$acc/$part"
+                        val key = "$prefix$acc"
+                        folderMeta.putIfAbsent(key, Triple(part, acc.replace("/", " / "), t.onSdCard))
+                        folderTracks.getOrPut(key) { LinkedHashMap() }[t.uri] = t
+                        if (idx < parts.lastIndex) hasChildren += key
+                    }
                 }
-                .sortedWith(compareByDescending<DeviceFolder> { it.onSdCard }.thenByDescending { it.tracks.size })
+            }
+
+            val grouped = folderTracks.map { (k, map) ->
+                val (leaf, fullPath, onSd) = folderMeta[k]!!
+                DeviceFolder(
+                    key = k,
+                    name = leaf,
+                    fullPath = fullPath,
+                    onSdCard = onSd,
+                    hasSubfolders = k in hasChildren,
+                    tracks = map.values.toList(),
+                )
+            }.sortedWith(
+                compareByDescending<DeviceFolder> { it.onSdCard }
+                    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.fullPath }
+            )
+
             pickerAllTracks.value = sortedAll
             pickerFolders.value = grouped
             pickerLoading.value = false
@@ -220,20 +253,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             safBrowser.value = SafBrowserState(treeUri, emptyList(), null, loading = true, targetPlaylistId = targetPlaylistId)
             val listing = withContext(Dispatchers.IO) { Library.listSafDirectory(ctx, treeUri) }
-            // Если внутри выбранной папки нет подпапок и есть музыка — добавляем сразу только эту папку
-            if (listing.folders.isEmpty() && listing.files.isNotEmpty()) {
-                safBrowser.value = null
-                importSafFiles(treeUri, listing.docId, listing.folderName, recursive = false, targetPlaylistId = targetPlaylistId)
-            } else {
-                // Иначе открываем быстрый проводник, чтобы пользователь выбрал конкретную нужную папку!
-                safBrowser.value = SafBrowserState(
-                    treeUri = treeUri,
-                    stack = listOf(listing.docId to listing.folderName),
-                    listing = listing,
-                    loading = false,
-                    targetPlaylistId = targetPlaylistId,
-                )
-            }
+            // Всегда открываем встроенный проводник, чтобы можно было выбрать 1 файл, несколько файлов
+            // или добавить всю папку вместе со всеми вложенными подпапками!
+            safBrowser.value = SafBrowserState(
+                treeUri = treeUri,
+                stack = listOf(listing.docId to listing.folderName),
+                listing = listing,
+                loading = false,
+                targetPlaylistId = targetPlaylistId,
+            )
         }
     }
 

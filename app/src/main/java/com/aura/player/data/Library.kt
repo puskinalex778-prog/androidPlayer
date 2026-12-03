@@ -14,6 +14,7 @@ import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -67,10 +68,11 @@ object Library {
         return isAllowedAudio(name, mime)
     }
 
-    // ===================== Сканирование MediaStore (только по запросу пользователя) =====================
+    // ===================== Сканирование памяти телефона и SD-карты (включая все вложенные подпапки!) =====================
 
     fun scanDevice(context: Context): List<Track> {
         val out = LinkedHashMap<String, Track>()
+        val seenPaths = HashSet<String>()
         val volumes: List<String> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             runCatching { MediaStore.getExternalVolumeNames(context).toList() }.getOrDefault(emptyList())
                 .ifEmpty { listOf(MediaStore.VOLUME_EXTERNAL) }
@@ -82,13 +84,42 @@ object Library {
             else MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
             val isSdVolume = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
                 vol != MediaStore.VOLUME_EXTERNAL_PRIMARY && vol != MediaStore.VOLUME_EXTERNAL
-            queryCollection(context, collection, isSdVolume).forEach { out.putIfAbsent(it.uri, it) }
+            queryCollection(context, collection, isSdVolume, seenPaths).forEach { out.putIfAbsent(it.uri, it) }
+        }
+
+        // Дополнительно рекурсивно обходим вложенные подпапки (например Music/pesni/moi_pesni)
+        // в памяти телефона и на SD-карте, чтобы находить даже файлы, которые MediaStore пропустил
+        scanFilesystemRoots(context, seenPaths).forEach { t ->
+            out.putIfAbsent(t.uri, t)
         }
         return out.values.toList()
     }
 
+    private fun extractRelativeFolder(rel: String, dataPath: String, primaryRoot: String): String {
+        val cleanRel = rel.trim('/').trim()
+        if (cleanRel.isNotBlank()) return cleanRel
+        if (dataPath.isNotBlank()) {
+            val parent = File(dataPath).parentFile?.absolutePath ?: return ""
+            if (parent.startsWith(primaryRoot)) {
+                return parent.removePrefix(primaryRoot).trim('/')
+            }
+            // /storage/XXXX-XXXX/Music/pesni/moi_pesni -> Music/pesni/moi_pesni
+            val parts = parent.trim('/').split('/')
+            if (parts.size >= 3 && parts[0] == "storage") {
+                return parts.drop(2).joinToString("/")
+            }
+            return File(dataPath).parentFile?.name ?: ""
+        }
+        return ""
+    }
+
     @Suppress("DEPRECATION")
-    private fun queryCollection(context: Context, collection: Uri, sdVolume: Boolean): List<Track> {
+    private fun queryCollection(
+        context: Context,
+        collection: Uri,
+        sdVolume: Boolean,
+        seenPaths: MutableSet<String>,
+    ): List<Track> {
         val result = ArrayList<Track>()
         val cols = mutableListOf(
             MediaStore.Audio.Media._ID,
@@ -102,7 +133,7 @@ object Library {
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) cols += MediaStore.Audio.Media.RELATIVE_PATH
         val selection = "${MediaStore.Audio.Media.IS_RINGTONE} = 0 AND ${MediaStore.Audio.Media.IS_NOTIFICATION} = 0 AND " +
-            "${MediaStore.Audio.Media.IS_ALARM} = 0 AND (${MediaStore.Audio.Media.DURATION} >= 20000 OR ${MediaStore.Audio.Media.DURATION} IS NULL OR ${MediaStore.Audio.Media.DURATION} = 0)"
+            "${MediaStore.Audio.Media.IS_ALARM} = 0 AND (${MediaStore.Audio.Media.DURATION} >= 5000 OR ${MediaStore.Audio.Media.DURATION} IS NULL OR ${MediaStore.Audio.Media.DURATION} = 0)"
         val primaryRoot = runCatching { Environment.getExternalStorageDirectory().absolutePath }.getOrDefault("/storage/emulated/0")
         try {
             context.contentResolver.query(collection, cols.toTypedArray(), selection, null, null)?.use { c ->
@@ -122,11 +153,8 @@ object Library {
                     val id = c.getLong(idC)
                     val data = c.str(pC)
                     val rel = c.str(rC)
-                    val folder = when {
-                        rel.isNotBlank() -> rel.trimEnd('/').substringAfterLast('/')
-                        data.isNotBlank() -> File(data).parentFile?.name ?: ""
-                        else -> ""
-                    }
+                    if (data.isNotBlank()) seenPaths += data.lowercase()
+                    val folder = extractRelativeFolder(rel, data, primaryRoot)
                     val onSd = sdVolume || (data.isNotBlank() && !data.startsWith(primaryRoot) && data.startsWith("/storage/"))
                     val artist = c.str(aC)
                     result += Track(
@@ -144,6 +172,80 @@ object Library {
         } catch (_: Exception) {
         }
         return result
+    }
+
+    /**
+     * Рекурсивный обход корня памяти телефона и SD-карт (включая глубоко вложенные подпапки
+     * вроде Music/pesni/moi_pesni) — находит треки, которые MediaStore мог не проиндексировать.
+     */
+    @Suppress("DEPRECATION")
+    private fun scanFilesystemRoots(context: Context, seenPaths: MutableSet<String>): List<Track> {
+        val primaryRoot = runCatching { Environment.getExternalStorageDirectory() }.getOrNull()
+        val roots = LinkedHashMap<String, Pair<File, Boolean>>() // path -> (dir, isSd)
+        if (primaryRoot != null && primaryRoot.exists() && primaryRoot.canRead()) {
+            roots[primaryRoot.absolutePath] = primaryRoot to false
+        }
+        // Находим смонтированные SD-карты через getExternalFilesDirs (/storage/XXXX-XXXX/Android/data/...)
+        runCatching {
+            ContextCompat.getExternalFilesDirs(context, null).forEachIndexed { idx, appDir ->
+                val p = appDir?.absolutePath ?: return@forEachIndexed
+                val rootPath = p.substringBefore("/Android/data", "")
+                if (rootPath.isNotBlank() && rootPath != primaryRoot?.absolutePath) {
+                    val f = File(rootPath)
+                    if (f.exists() && f.canRead()) {
+                        roots[f.absolutePath] = f to (idx > 0 || !rootPath.contains("emulated"))
+                    }
+                }
+            }
+        }
+        val skipDirs = setOf("android", "alarms", "notifications", "ringtones", "dcim", "pictures", "movies", "lost.dir", "miui")
+        val out = ArrayList<Track>()
+        var visitedDirs = 0
+
+        for ((rootPath, pair) in roots) {
+            val (rootDir, isSd) = pair
+            val stack = ArrayDeque<Pair<File, Int>>()
+            stack.add(rootDir to 0)
+            while (stack.isNotEmpty() && visitedDirs < 2500 && out.size < 4000) {
+                val (dir, depth) = stack.removeLast()
+                if (depth > 10) continue
+                visitedDirs++
+                val children = runCatching { dir.listFiles() }.getOrNull() ?: continue
+                for (child in children) {
+                    val name = child.name
+                    if (name.startsWith(".")) continue
+                    if (child.isDirectory) {
+                        if (depth == 0 && name.lowercase() in skipDirs) continue
+                        if (name.equals("thumbnails", true) || name.equals("cache", true)) continue
+                        stack.add(child to (depth + 1))
+                    } else if (child.isFile && child.length() > 16_384L && isAllowedAudio(name)) {
+                        val abs = child.absolutePath
+                        if (!seenPaths.add(abs.lowercase())) continue
+                        val relFolder = (child.parentFile?.absolutePath ?: "")
+                            .removePrefix(rootPath)
+                            .trim('/')
+                        val baseTitle = name.substringBeforeLast('.')
+                        var title = baseTitle
+                        var artist = UNKNOWN_ARTIST
+                        if (baseTitle.contains(" - ")) {
+                            artist = baseTitle.substringBefore(" - ").trim().ifBlank { UNKNOWN_ARTIST }
+                            title = baseTitle.substringAfter(" - ").trim().ifBlank { baseTitle }
+                        }
+                        out += Track(
+                            uri = Uri.fromFile(child).toString(),
+                            title = title,
+                            artist = artist,
+                            album = "",
+                            durationMs = 0L,
+                            format = formatOf(name, ""),
+                            folder = relFolder,
+                            onSdCard = isSd,
+                        )
+                    }
+                }
+            }
+        }
+        return out
     }
 
     private fun Cursor.str(i: Int): String = if (i < 0) "" else (runCatching { getString(i) }.getOrNull() ?: "")
@@ -241,6 +343,7 @@ object Library {
             runCatching { mmr.release() }
         }
         val sd = isSdUri(uri)
+        val resolvedFolder = fallbackFolder.ifBlank { inferFolderFromUri(uri) }
         return Track(
             uri = uri.toString(),
             title = title,
@@ -248,10 +351,22 @@ object Library {
             album = album,
             durationMs = duration,
             format = formatOf(name, runCatching { context.contentResolver.getType(uri) }.getOrNull() ?: ""),
-            folder = fallbackFolder,
+            folder = resolvedFolder,
             userAdded = userAdded,
             onSdCard = sd,
         )
+    }
+
+    private fun inferFolderFromUri(uri: Uri): String {
+        val docId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull()
+        if (!docId.isNullOrBlank() && docId.contains(':')) {
+            val rel = docId.substringAfter(':').trim('/')
+            if (rel.contains('/')) return rel.substringBeforeLast('/')
+        }
+        if (uri.scheme == "file") {
+            return uri.path?.let { File(it).parentFile?.name } ?: ""
+        }
+        return ""
     }
 
     fun isSdUri(uri: Uri): Boolean {
@@ -306,14 +421,14 @@ object Library {
 
     /**
      * Сканирует выбранную папку внутри treeUri.
-     * По умолчанию recursive = false — добавляет ТОЛЬКО файлы прямо внутри этой папки, не залезая в подпапки!
+     * По умолчанию recursive = true — рекурсивно обходит все вложенные подпапки (например Music/pesni/moi_pesni)!
      */
     fun scanSafFolder(
         context: Context,
         treeUri: Uri,
         docId: String,
         folderName: String,
-        recursive: Boolean = false,
+        recursive: Boolean = true,
         onProgress: (Int) -> Unit = {},
     ): List<Track> {
         val out = ArrayList<Track>()
@@ -323,7 +438,7 @@ object Library {
         var guard = 0
         while (stack.isNotEmpty() && guard < 10000) {
             guard++
-            val (curId, curName) = stack.removeLast()
+            val (curId, curPath) = stack.removeLast()
             val children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, curId)
             try {
                 cr.query(
@@ -341,10 +456,13 @@ object Library {
                         val mime = c.getString(2) ?: ""
                         if (n.startsWith(".")) continue
                         if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-                            if (recursive) stack.add(id to n)
+                            if (recursive) {
+                                val nextPath = if (curPath.isBlank()) n else "$curPath/$n"
+                                stack.add(id to nextPath)
+                            }
                         } else if (isAllowedAudio(n, mime)) {
                             val u = DocumentsContract.buildDocumentUriUsingTree(treeUri, id)
-                            out += readTrack(context, u, userAdded = true, fallbackFolder = curName)
+                            out += readTrack(context, u, userAdded = true, fallbackFolder = curPath)
                             if (out.size % 5 == 0) onProgress(out.size)
                         }
                     }

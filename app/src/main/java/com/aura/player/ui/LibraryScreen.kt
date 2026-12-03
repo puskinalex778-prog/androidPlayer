@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.SdCard
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.AlertDialog
@@ -412,9 +414,9 @@ fun LibraryScreen(
                                 textAlign = TextAlign.Center,
                             )
                             Spacer(Modifier.height(4.dp))
-                            FlatPrimaryButton("Добавить файлы", Icons.Rounded.Add, { onAddFiles(null) }, Modifier.fillMaxWidth())
-                            FlatTonalButton("Выбрать папку (телефон / SD)", Icons.Rounded.CreateNewFolder, { onAddFolder(null) }, Modifier.fillMaxWidth())
-                            FlatTonalButton("Импорт папок с устройства", Icons.Rounded.PhoneAndroid, onOpenDevicePicker, Modifier.fillMaxWidth())
+                            FlatPrimaryButton("Выбрать файлы (1 или несколько)", Icons.Rounded.AudioFile, { onAddFiles(null) }, Modifier.fillMaxWidth())
+                            FlatTonalButton("Выбрать папку (+ подпапки / SD)", Icons.Rounded.CreateNewFolder, { onAddFolder(null) }, Modifier.fillMaxWidth())
+                            FlatTonalButton("Сканировать телефон и SD", Icons.Rounded.PhoneAndroid, onOpenDevicePicker, Modifier.fillMaxWidth())
                         }
                     }
                 }
@@ -946,7 +948,27 @@ fun TrackRow(
                     )
                 }
                 HorizontalDivider(color = c.border)
-                DropdownMenuItem(text = { Text(removeLabel, color = c.textDim) }, onClick = { onRemove(); menu = false })
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            removeLabel,
+                            color = Color(0xFFF59E0B),
+                            fontWeight = FontWeight.Bold,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Rounded.RemoveCircleOutline,
+                            null,
+                            tint = Color(0xFFF59E0B),
+                        )
+                    },
+                    modifier = Modifier
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0x22F59E0B)),
+                    onClick = { onRemove(); menu = false },
+                )
                 if (onDeletePhysical != null) {
                     DropdownMenuItem(
                         text = { Text("Удалить файл с устройства", color = c.danger) },
@@ -968,7 +990,7 @@ fun SafFolderBrowserSheet(
     state: SafBrowserState,
 ) {
     val c = LocalAura.current
-    var includeSubfolders by remember { mutableStateOf(false) }
+    var includeSubfolders by remember { mutableStateOf(true) }
     var selectedDocIds by remember(state.listing?.docId) { mutableStateOf(setOf<String>()) }
     val listing = state.listing
     val breadcrumb = state.stack.joinToString(" / ") { it.second }
@@ -1033,7 +1055,22 @@ fun SafFolderBrowserSheet(
                     }
 
                     if (listing.files.isNotEmpty()) {
-                        item { SectionHeader("Музыка в этой папке (${listing.files.size}) — можно отметить отдельные файлы") }
+                        item {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "МУЗЫКА В ПАПКЕ (${listing.files.size})",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = c.textDim,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                val allChecked = listing.files.all { it.docId in selectedDocIds }
+                                TextButton(onClick = {
+                                    selectedDocIds = if (allChecked) emptySet() else listing.files.map { it.docId }.toSet()
+                                }) {
+                                    Text(if (allChecked) "Снять все" else "Выбрать все", color = c.accent)
+                                }
+                            }
+                        }
                         items(listing.files, key = { it.docId }) { f ->
                             val checked = f.docId in selectedDocIds
                             FlatCard(
@@ -1086,7 +1123,10 @@ fun SafFolderBrowserSheet(
                             onCheckedChange = { includeSubfolders = it },
                             colors = CheckboxDefaults.colors(checkedColor = c.accent),
                         )
-                        Text("Включая вложенные подпапки", style = MaterialTheme.typography.bodyMedium, color = c.text)
+                        Column {
+                            Text("Включая все вложенные подпапки", style = MaterialTheme.typography.bodyMedium, color = c.text)
+                            Text("Найдёт треки во всех уровнях (например Music/pesni/moi_pesni)", style = MaterialTheme.typography.bodySmall, color = c.textDim)
+                        }
                     }
                 }
 
@@ -1119,6 +1159,7 @@ fun SafFolderBrowserSheet(
 fun DeviceFolderPickerSheet(
     vm: MainViewModel,
     initialMode: Int = 0, // 0 = Файлы (песни), 1 = Папки
+    onOpenSystemFiles: () -> Unit = {},
     onOpenSdFolder: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -1149,7 +1190,9 @@ fun DeviceFolderPickerSheet(
     val visibleFolders = remember(storageFolders, search) {
         if (search.isBlank()) storageFolders
         else storageFolders.filter { f ->
-            f.name.contains(search, true) || f.tracks.any { it.title.contains(search, true) || it.artist.contains(search, true) }
+            f.name.contains(search, true) ||
+                f.fullPath.contains(search, true) ||
+                f.tracks.any { it.title.contains(search, true) || it.artist.contains(search, true) }
         }
     }
 
@@ -1172,15 +1215,18 @@ fun DeviceFolderPickerSheet(
 
     val chosenTracks = remember(mode, allTracks, folders, selectedUris, selectedFolderKeys) {
         if (mode == 0) allTracks.filter { it.uri in selectedUris }
-        else folders.filter { it.key in selectedFolderKeys }.flatMap { it.tracks }
+        else folders.filter { it.key in selectedFolderKeys }.flatMap { it.tracks }.distinctBy { it.uri }
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.surfaceSolid) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 22.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(if (mode == 0) "Добавить песни" else "Выбрать папки", style = MaterialTheme.typography.titleLarge, color = c.text)
-                    Text("Телефон + SD-карта · MP3, FLAC, WAV, OGG, OPUS, AAC", style = MaterialTheme.typography.bodySmall, color = c.textDim)
+                    Text(if (mode == 0) "Выбор песен" else "Папки и подпапки", style = MaterialTheme.typography.titleLarge, color = c.text)
+                    Text("Телефон + SD · включая все вложенные подпапки", style = MaterialTheme.typography.bodySmall, color = c.textDim)
+                }
+                IconButton(onClick = { onDismiss(); onOpenSystemFiles() }) {
+                    Icon(Icons.Rounded.AudioFile, "Выбрать файлы через проводник", tint = c.accent)
                 }
                 IconButton(onClick = { onDismiss(); onOpenSdFolder() }) {
                     Icon(Icons.Rounded.CreateNewFolder, "Открыть папку SD", tint = c.accent)
@@ -1209,10 +1255,13 @@ fun DeviceFolderPickerSheet(
                 FlatEmptyState(
                     icon = Icons.Rounded.FolderOpen,
                     title = "Музыка не найдена",
-                    text = "Подходящих аудиофайлов в памяти не найдено. Если музыка на SD-карте — нажмите кнопку ниже, чтобы открыть папку напрямую.",
+                    text = "Вы можете выбрать 1 или несколько файлов напрямую через проводник, либо указать нужную папку на телефоне или SD-карте.",
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    FlatTonalButton("Открыть папку на SD-карте", Icons.Rounded.SdCard, { onDismiss(); onOpenSdFolder() })
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlatPrimaryButton("Выбрать файлы (1 или несколько)", Icons.Rounded.AudioFile, { onDismiss(); onOpenSystemFiles() }, Modifier.fillMaxWidth())
+                        FlatTonalButton("Открыть папку (+ подпапки / SD)", Icons.Rounded.SdCard, { onDismiss(); onOpenSdFolder() }, Modifier.fillMaxWidth())
+                    }
                 }
             } else {
                 // Переключатель памяти: Все (Телефон + SD) | Телефон | SD-карта
@@ -1264,7 +1313,7 @@ fun DeviceFolderPickerSheet(
                         FlatChip("Все папки", activeFolderKey == null, onClick = { activeFolderKey = null })
                         storageFolders.forEach { f ->
                             FlatChip(
-                                text = "${f.name} (${f.tracks.size})",
+                                text = "${f.fullPath} (${f.tracks.size})",
                                 selected = activeFolderKey == f.key,
                                 onClick = { activeFolderKey = if (activeFolderKey == f.key) null else f.key },
                                 icon = if (f.onSdCard) Icons.Rounded.SdCard else Icons.Rounded.Folder,
@@ -1358,9 +1407,11 @@ fun DeviceFolderPickerSheet(
                                         modifier = Modifier.size(20.dp),
                                     )
                                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                        Text(f.name, style = MaterialTheme.typography.titleSmall, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(f.fullPath, style = MaterialTheme.typography.titleSmall, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(
-                                            "${f.tracks.size} треков" + if (f.onSdCard) " · Карта памяти (SD)" else " · Память телефона",
+                                            "${f.tracks.size} треков" +
+                                                (if (f.hasSubfolders) " (вкл. подпапки)" else "") +
+                                                if (f.onSdCard) " · SD-карта" else " · Телефон",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = c.textDim,
                                         )
